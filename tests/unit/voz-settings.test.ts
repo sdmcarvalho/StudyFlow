@@ -9,7 +9,7 @@ vi.mock("next/headers", () => import("./helpers/next-headers"));
 
 import { revalidatePath } from "next/cache";
 import { saveVoiceSettings } from "@/features/voz/actions";
-import { getVoiceSettings } from "@/features/voz/queries";
+import { getVoiceSettings, getVoiceSettingsWithKey } from "@/features/voz/queries";
 import {
   DEFAULT_VOICE_SETTINGS,
   parseVoiceSettings,
@@ -19,6 +19,8 @@ import { db } from "@/lib/db";
 import { createTestUser, signInAs, signOut } from "./helpers/auth";
 
 const VOICE = "pt_BR-faber-medium";
+const BASE_INPUT = { ...DEFAULT_VOICE_SETTINGS, aiApiKey: "" };
+const BASE_PUBLIC = { ...DEFAULT_VOICE_SETTINGS, aiApiKeyMasked: "", aiHasKey: false };
 
 /** Apaga tudo que referencia User (o banco de teste é compartilhado; outro arquivo pode ter deixado linhas). */
 async function clearUsers() {
@@ -36,17 +38,27 @@ const ok = (over: Record<string, unknown> = {}) => parseVoiceSettings({ voice: V
 
 describe("parseVoiceSettings", () => {
   it("padrões: faber-medium, velocidade 1 e volume 1", () => {
-    expect(DEFAULT_VOICE_SETTINGS).toEqual({ voice: "pt_BR-faber-medium", speed: 1, volume: 1 });
+    expect(DEFAULT_VOICE_SETTINGS).toEqual({
+      engine: "piper",
+      voice: "pt_BR-faber-medium",
+      speed: 1,
+      volume: 1,
+      aiBaseUrl: "wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime",
+      aiModel: "qwen3-tts-flash-realtime",
+      aiLanguage: "Portuguese",
+      aiVoice: "Cherry",
+      aiInstructions: "",
+    });
   });
 
   it("aceita os limites de velocidade (0,5 a 2,0)", () => {
-    expect(ok({ speed: 0.5 })).toEqual({ ok: true, data: { voice: VOICE, speed: 0.5, volume: 1 } });
-    expect(ok({ speed: 2 })).toEqual({ ok: true, data: { voice: VOICE, speed: 2, volume: 1 } });
+    expect(ok({ speed: 0.5 })).toEqual({ ok: true, data: { ...BASE_INPUT, voice: VOICE, speed: 0.5, volume: 1 } });
+    expect(ok({ speed: 2 })).toEqual({ ok: true, data: { ...BASE_INPUT, voice: VOICE, speed: 2, volume: 1 } });
   });
 
   it("aceita os limites de volume (0,1 a 1,0)", () => {
-    expect(ok({ volume: 0.1 })).toEqual({ ok: true, data: { voice: VOICE, speed: 1, volume: 0.1 } });
-    expect(ok({ volume: 1 })).toEqual({ ok: true, data: { voice: VOICE, speed: 1, volume: 1 } });
+    expect(ok({ volume: 0.1 })).toEqual({ ok: true, data: { ...BASE_INPUT, voice: VOICE, speed: 1, volume: 0.1 } });
+    expect(ok({ volume: 1 })).toEqual({ ok: true, data: { ...BASE_INPUT, voice: VOICE, speed: 1, volume: 1 } });
   });
 
   it.each([0.4, 2.1, -1, 0])("recusa velocidade %s com a mensagem junto ao campo", (speed) => {
@@ -93,7 +105,7 @@ describe("parseVoiceSettings", () => {
   });
 
   it("ignora campos extras", () => {
-    expect(ok({ extra: "x" })).toEqual({ ok: true, data: { voice: VOICE, speed: 1, volume: 1 } });
+    expect(ok({ extra: "x" })).toEqual({ ok: true, data: { ...BASE_INPUT, voice: VOICE, speed: 1, volume: 1 } });
   });
 });
 
@@ -135,13 +147,13 @@ describe("saveVoiceSettings / getVoiceSettings", () => {
   });
 
   it("sem linha, getVoiceSettings devolve os padrões", async () => {
-    expect(await getVoiceSettings()).toEqual(DEFAULT_VOICE_SETTINGS);
+    expect(await getVoiceSettings()).toEqual(BASE_PUBLIC);
   });
 
   it("grava, relê e revalida /configuracao", async () => {
     const result = await saveVoiceSettings({ voice: "pt_BR-edresson-low", speed: 1.5, volume: 0.4 });
-    expect(result).toEqual({ ok: true, data: { voice: "pt_BR-edresson-low", speed: 1.5, volume: 0.4 } });
-    expect(await getVoiceSettings()).toEqual({ voice: "pt_BR-edresson-low", speed: 1.5, volume: 0.4 });
+    expect(result).toEqual({ ok: true, data: { ...BASE_PUBLIC, voice: "pt_BR-edresson-low", speed: 1.5, volume: 0.4 } });
+    expect(await getVoiceSettings()).toEqual({ ...BASE_PUBLIC, voice: "pt_BR-edresson-low", speed: 1.5, volume: 0.4 });
     expect(revalidatePath).toHaveBeenCalledWith("/configuracao");
   });
 
@@ -178,7 +190,7 @@ describe("saveVoiceSettings / getVoiceSettings", () => {
   it("getVoiceSettings devolve a linha gravada mesmo que a voz tenha sido removida do catálogo", async () => {
     const user = await db.user.findFirstOrThrow();
     await db.voiceSettings.create({ data: { userId: user.id, voice: "pt_BR-sumiu-medium", speed: 1.2, volume: 0.8 } });
-    expect(await getVoiceSettings()).toEqual({ voice: "pt_BR-sumiu-medium", speed: 1.2, volume: 0.8 });
+    expect(await getVoiceSettings()).toEqual({ ...BASE_PUBLIC, voice: "pt_BR-sumiu-medium", speed: 1.2, volume: 0.8 });
   });
 
   it("apagar o usuário apaga a configuração de voz (cascata)", async () => {
@@ -186,5 +198,109 @@ describe("saveVoiceSettings / getVoiceSettings", () => {
     await db.session.deleteMany();
     await db.user.deleteMany();
     expect(await db.voiceSettings.count()).toBe(0);
+  });
+});
+
+const IA = { ...BASE_INPUT, engine: "ia", aiApiKey: "sk-teste-invalida" };
+
+describe("parseVoiceSettings com o motor IA", () => {
+  it("aceita a configuração padrão da IA com chave", () => {
+    expect(parseVoiceSettings(IA)).toEqual({ ok: true, data: IA });
+  });
+
+  it.each([
+    ["aiModel", "a b", "Escolha um modelo válido."],
+    ["aiVoice", "../x", "Escolha uma voz válida."],
+    ["aiLanguage", "Klingon", "Escolha um idioma da lista."],
+    ["aiInstructions", "x".repeat(501), "Use no máximo 500 caracteres."],
+    ["aiBaseUrl", "https://x.com", "Use uma URL wss válida para a voz."],
+  ])("recusa %s inválido", (field, value, message) => {
+    const result = parseVoiceSettings({ ...IA, [field]: value });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.fieldErrors[field as keyof typeof result.fieldErrors]).toBe(message);
+  });
+
+  it("aceita comando de 500 caracteres e modelo instruct", () => {
+    const input = { ...IA, aiModel: "qwen3-tts-instruct-flash-realtime", aiInstructions: "x".repeat(500) };
+    expect(parseVoiceSettings(input).ok).toBe(true);
+  });
+
+  it("com Piper, os campos da IA não são validados", () => {
+    expect(parseVoiceSettings({ ...BASE_INPUT, aiModel: "a b" }).ok).toBe(true);
+  });
+
+  it("sem engine, vale o Piper e os campos da IA ganham os padrões", () => {
+    const result = parseVoiceSettings({ voice: VOICE, speed: 1, volume: 1 });
+    expect(result).toEqual({ ok: true, data: BASE_INPUT });
+  });
+
+  it("motor desconhecido vira erro", () => {
+    const result = parseVoiceSettings({ ...IA, engine: "outro" });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.fieldErrors.engine).toBe("Escolha um motor.");
+  });
+});
+
+describe("saveVoiceSettings com o motor IA", () => {
+  beforeEach(async () => {
+    vi.mocked(revalidatePath).mockClear();
+    await clearUsers();
+    signOut();
+    await signInAs(await createTestUser());
+  });
+
+  afterAll(async () => {
+    await clearUsers();
+  });
+
+  it("grava a chave, devolve só a máscara e a mantém com o campo em branco", async () => {
+    const result = await saveVoiceSettings(IA);
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("sk-teste-invalida");
+    const pub = await getVoiceSettings();
+    expect(pub).toMatchObject({ engine: "ia", aiHasKey: true, aiApiKeyMasked: "sk-t…lida" });
+    expect(JSON.stringify(pub)).not.toContain("sk-teste-invalida");
+
+    expect((await saveVoiceSettings({ ...IA, aiApiKey: "", aiVoice: "Ethan" })).ok).toBe(true);
+    const full = await getVoiceSettingsWithKey();
+    expect(full.apiKey).toBe("sk-teste-invalida");
+    expect(full.settings.aiVoice).toBe("Ethan");
+    expect(full.settings).not.toHaveProperty("aiApiKey");
+  });
+
+  it("outra URL com a chave em branco é recusada e não grava", async () => {
+    await saveVoiceSettings(IA);
+    const result = await saveVoiceSettings({ ...IA, aiApiKey: "", aiBaseUrl: "wss://dashscope.aliyuncs.com/api-ws/v1/realtime" });
+    expect(result).toEqual({ ok: false, fieldErrors: { aiApiKey: "Digite a chave de novo para usar outra URL." } });
+    expect((await getVoiceSettingsWithKey()).settings.aiBaseUrl).toBe(IA.aiBaseUrl);
+  });
+
+  it("IA sem chave digitada nem salva é recusada", async () => {
+    const result = await saveVoiceSettings({ ...IA, aiApiKey: "" });
+    expect(result).toEqual({ ok: false, fieldErrors: { aiApiKey: "Informe a chave da API." } });
+    expect(await db.voiceSettings.count()).toBe(0);
+  });
+
+  it("com IA, a voz do Piper não precisa estar instalada", async () => {
+    const result = await saveVoiceSettings({ ...IA, voice: "pt_BR-nao-instalada-medium" });
+    expect(result.ok).toBe(true);
+  });
+
+  it("voltar ao Piper com a chave em branco mantém a chave salva", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "studyflow-voz-settings-ia-"));
+    await fs.mkdir(path.join(dir, "voices"), { recursive: true });
+    await fs.writeFile(path.join(dir, "voices", `${VOICE}.onnx`), "x");
+    await fs.writeFile(path.join(dir, "voices", `${VOICE}.onnx.json`), "{}");
+    vi.stubEnv("STUDYFLOW_VOZ_DIR", dir);
+    try {
+      await saveVoiceSettings(IA);
+      const back = await saveVoiceSettings({ ...IA, engine: "piper", aiApiKey: "" });
+      expect(back.ok).toBe(true);
+      expect((await getVoiceSettingsWithKey()).apiKey).toBe("sk-teste-invalida");
+      expect((await getVoiceSettings()).engine).toBe("piper");
+    } finally {
+      vi.unstubAllEnvs();
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

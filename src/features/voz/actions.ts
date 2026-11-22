@@ -6,32 +6,58 @@ import { assertSuperuser, getCurrentUserId } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { clearAudioCache } from "./cache";
 import { isInstalledVoice } from "./engine/catalog";
+import { checkVoiceGatewayUrl } from "./engine/qwen-socket";
 import { discardAllJobs } from "./jobs";
-import { MSG_VOICE_NOT_INSTALLED, parseVoiceSettings, type VoiceFieldErrors, type VoiceSettings } from "./settings-schema";
+import { rowToPublic } from "./queries";
+import {
+  MSG_AI_KEY_FOR_NEW_URL,
+  MSG_AI_KEY_REQUIRED,
+  MSG_VOICE_NOT_INSTALLED,
+  parseVoiceSettings,
+  pickVoiceSettings,
+  type VoiceFieldErrors,
+  type VoiceSettingsPublic,
+} from "./settings-schema";
 
 export type SaveVoiceSettingsResult =
-  | { ok: true; data: VoiceSettings }
+  | { ok: true; data: VoiceSettingsPublic }
   | { ok: false; fieldErrors?: VoiceFieldErrors; message?: string };
 
 const SAVE_FAILED = { ok: false, message: "Não foi possível salvar a configuração." } as const;
 
-/** Salva a configuração de voz do usuário atual. A voz precisa estar instalada (catálogo). */
+/**
+ * Salva a configuração de voz do usuário atual. Com Piper, a voz precisa estar instalada (catálogo). Com IA, a
+ * URL passa pela política de destino e é preciso ter chave (digitada ou salva). `aiApiKey` vazio mantém a chave
+ * salva, mas só se a URL não mudou (a chave de uma região não vale na outra).
+ */
 export async function saveVoiceSettings(input: unknown): Promise<SaveVoiceSettingsResult> {
   const parsed = parseVoiceSettings(input);
   if (!parsed.ok) return { ok: false, fieldErrors: parsed.fieldErrors };
+  const { aiApiKey, ...settings } = parsed.data;
 
   try {
     const userId = await getCurrentUserId();
-    if (!(await isInstalledVoice(parsed.data.voice))) {
+    if (settings.engine === "piper" && !(await isInstalledVoice(settings.voice))) {
       return { ok: false, fieldErrors: { voice: MSG_VOICE_NOT_INSTALLED } };
     }
+    const saved = await db.voiceSettings.findUnique({ where: { userId } });
+    const savedKey = saved?.aiApiKey ?? "";
+    if (aiApiKey === "" && savedKey !== "" && saved && saved.aiBaseUrl !== settings.aiBaseUrl) {
+      return { ok: false, fieldErrors: { aiApiKey: MSG_AI_KEY_FOR_NEW_URL } };
+    }
+    if (settings.engine === "ia") {
+      const urlProblem = checkVoiceGatewayUrl(settings.aiBaseUrl);
+      if (urlProblem) return { ok: false, fieldErrors: { aiBaseUrl: urlProblem } };
+      if (aiApiKey === "" && savedKey === "") return { ok: false, fieldErrors: { aiApiKey: MSG_AI_KEY_REQUIRED } };
+    }
+    const data = pickVoiceSettings(settings);
     const row = await db.voiceSettings.upsert({
       where: { userId },
-      update: parsed.data,
-      create: { userId, ...parsed.data },
+      update: { ...data, ...(aiApiKey !== "" ? { aiApiKey } : {}) },
+      create: { userId, ...data, aiApiKey },
     });
     revalidatePath("/configuracao");
-    return { ok: true, data: { voice: row.voice, speed: row.speed, volume: row.volume } };
+    return { ok: true, data: rowToPublic(row) };
   } catch (error) {
     const message = authActionMessage(error);
     return message ? { ok: false, message } : SAVE_FAILED;

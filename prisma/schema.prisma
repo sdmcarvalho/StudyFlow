@@ -132,5 +132,13 @@ model VoiceSettings {
   voice     String   @default("pt_BR-faber-medium")
   speed     Float    @default(1)
   volume    Float    @default(1)
+  // Motor: "piper" (local) ou "ia" (Qwen3-TTS em tempo real). Os campos ai* só valem para a IA.
+  engine         String   @default("piper")
+  aiBaseUrl      String   @default("wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime")
+  aiApiKey       String   @default("")
+  aiModel        String   @default("qwen3-tts-flash-realtime")
+  aiLanguage     String   @default("Portuguese")
+  aiVoice        String   @default("Cherry")
+  aiInstructions String   @default("")
   updatedAt DateTime @updatedAt
 }
