@@ -35,7 +35,7 @@
 
 ---
 
-### Tarefa 1: Conexão segura com o gateway de voz (e a prova do cabeçalho)
+### Task 1: Conexão segura com o gateway de voz (e a prova do cabeçalho)
 
 **Files:**
 - Create: `src/features/voz/engine/qwen-socket.ts`
@@ -61,7 +61,7 @@
 
 ---
 
-### Tarefa 2: Configuração (banco, validação, leitura e gravação)
+### Task 2: Configuração (banco, validação, leitura e gravação)
 
 **Files:**
 - Modify: `prisma/schema.prisma` (`model VoiceSettings`). Create: migration `prisma/migrations/<timestamp>_voice_ai_settings/`
@@ -103,7 +103,7 @@
 
 ---
 
-### Tarefa 3: Áudio da IA (divisão do texto, WAV e volume)
+### Task 3: Áudio da IA (divisão do texto, WAV e volume)
 
 **Files:**
 - Create: `src/features/voz/engine/qwen-audio.ts`
@@ -129,7 +129,7 @@
 
 ---
 
-### Tarefa 4: Motor `QwenEngine` (protocolo em tempo real)
+### Task 4: Motor `QwenEngine` (protocolo em tempo real)
 
 **Files:**
 - Create: `src/features/voz/engine/qwen.ts`
@@ -172,7 +172,7 @@ Erros:
 
 ---
 
-### Tarefa 5: Escolha do motor, cache e amostra com texto
+### Task 5: Escolha do motor, cache e amostra com texto
 
 **Files:**
 - Modify: `src/features/voz/engine/index.ts`, `src/features/voz/jobs.ts` (`resolveEngine`, criação da tarefa, `synthesizeSample`), `src/features/voz/cache.ts` (`cacheKey`), `src/app/api/voz/amostra/route.ts`
@@ -202,7 +202,7 @@ Erros:
 
 ---
 
-### Tarefa 6: Card Voz na Configuração
+### Task 6: Card Voz na Configuração
 
 **Files:**
 - Modify: `src/features/voz/components/VoiceSettingsForm.tsx` (+ `.module.css`), `src/features/voz/use-voice-sample.ts`, `src/app/(app)/configuracao/page.tsx`
@@ -236,7 +236,7 @@ Depois: Velocidade e Volume, como hoje. Então "Teste" (textarea, `maxLength` 30
 
 ---
 
-### Tarefa 7: Documentação e verificação final
+### Task 7: Documentação e verificação final
 
 **Files:**
 - Modify: `README.md` (seção "Voz")
