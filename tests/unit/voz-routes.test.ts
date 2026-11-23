@@ -292,6 +292,45 @@ describe("POST /api/voz/amostra", () => {
     expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
   });
 
+  it("fala o texto digitado e recusa texto longo", async () => {
+    const ok = await sample({ voice: VOICE, speed: 1, volume: 1, text: "Teste do usuário" });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("audio/mpeg");
+    const long = await sample({ voice: VOICE, speed: 1, volume: 1, text: "a".repeat(301) });
+    expect(long.status).toBe(400);
+    expect(await long.json()).toEqual({ message: "Use no máximo 300 caracteres no teste." });
+  });
+
+  it("IA: chave em branco usa a salva só com a mesma URL; sem chave, 400", async () => {
+    const ia = { engine: "ia", voice: VOICE, speed: 1, volume: 1, aiApiKey: "" };
+    const none = await sample(ia);
+    expect(none.status).toBe(400);
+    expect(await none.json()).toEqual({ message: "Informe a chave da API." });
+
+    await db.voiceSettings.create({ data: { userId: userA.id, engine: "ia", aiApiKey: "sk-teste-invalida" } });
+    const same = await sample(ia);
+    expect(same.status).toBe(200);
+
+    const other = await sample({ ...ia, aiBaseUrl: "wss://outro.example.com/r" });
+    expect(other.status).toBe(400);
+    const text = await other.text();
+    expect(JSON.parse(text)).toEqual({ message: "Digite a chave de novo para usar outra URL." });
+    expect(text).not.toContain("sk-teste-invalida");
+  });
+
+  it("IA: URL fora da política de destino dá 400 com a mensagem da política", async () => {
+    const response = await sample({
+      engine: "ia",
+      voice: VOICE,
+      speed: 1,
+      volume: 1,
+      aiApiKey: "sk-teste-invalida",
+      aiBaseUrl: "wss://127.0.0.1/r",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ message: "Endereço do gateway não permitido." });
+  });
+
   it("motor real: voz fora do catálogo dá 503; sem motor dá 503", async () => {
     delete process.env.STUDYFLOW_VOZ_ENGINE;
     // "Piper" de mentira: o arquivo existe e há uma voz instalada, mas não a pedida.

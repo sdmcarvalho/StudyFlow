@@ -23,7 +23,7 @@ import {
   type SpeechItem,
 } from "@/features/voz/engine/types";
 import { encodeMp3 } from "@/features/voz/mp3";
-import { getVoiceSettings } from "@/features/voz/queries";
+import { getVoiceSettingsWithKey } from "@/features/voz/queries";
 import { audioFileName, validateRange } from "@/features/voz/range";
 import type { VoiceSettings } from "@/features/voz/settings-schema";
 import { selectSpeakable } from "@/features/voz/speakable";
@@ -64,6 +64,9 @@ export const MSG_NO_TEXT = "As células escolhidas não têm texto para ler.";
 export const MSG_BUSY = "Você já tem uma voz em andamento.";
 export const MSG_NOT_INSTALLED = "A voz não está instalada neste ambiente.";
 export const MSG_VOICE_MISSING = "A voz escolhida não está instalada. Escolha outra em Configuração.";
+export const MSG_AI_KEY_MISSING = "Configure a chave da voz por IA.";
+export const SAMPLE_TEXT_MAX = 300;
+const MSG_SAMPLE_TEXT_LONG = `Use no máximo ${SAMPLE_TEXT_MAX} caracteres no teste.`;
 export const MSG_TOO_SLOW = "A geração demorou demais.";
 export const MSG_SAMPLE_BUSY = "A voz está ocupada agora. Tente de novo em instantes.";
 export const MSG_SAMPLE_PENDING = "Aguarde a amostra anterior terminar.";
@@ -171,10 +174,18 @@ function requiresInstalledVoice(): boolean {
   return process.env.STUDYFLOW_VOZ_ENGINE !== "fake";
 }
 
-async function resolveEngine(voice: string): Promise<{ ok: true; engine: SpeechEngine } | { ok: false; message: string }> {
-  const engine = await getEngine();
+/** Motor para a configuração. A chave vai só para o motor da IA; a voz instalada só é exigida do Piper. */
+async function resolveEngine(
+  settings: VoiceSettings,
+  apiKey: string,
+): Promise<{ ok: true; engine: SpeechEngine } | { ok: false; message: string }> {
+  const ia = settings.engine === "ia";
+  if (ia && apiKey === "") return { ok: false, message: MSG_AI_KEY_MISSING };
+  const engine = await getEngine(settings, apiKey);
   if (!engine) return { ok: false, message: MSG_NOT_INSTALLED };
-  if (requiresInstalledVoice() && !(await isInstalledVoice(voice))) return { ok: false, message: MSG_VOICE_MISSING };
+  if (!ia && requiresInstalledVoice() && !(await isInstalledVoice(settings.voice))) {
+    return { ok: false, message: MSG_VOICE_MISSING };
+  }
   return { ok: true, engine };
 }
 
@@ -405,8 +416,8 @@ export async function createJob(
       );
     }
 
-    const settings = await getVoiceSettings();
-    const resolved = await resolveEngine(settings.voice);
+    const { settings, apiKey } = await getVoiceSettingsWithKey();
+    const resolved = await resolveEngine(settings, apiKey);
     if (!resolved.ok) return fail(503, resolved.message);
 
     for (const job of s.jobs.values()) {
@@ -507,14 +518,22 @@ export function cancelJob(userId: string, id: string): boolean {
 // ---------------------------------------------------------------------------------------------- amostra
 
 /**
- * MP3 da frase de amostra com a configuração dada (já validada por `parseVoiceSettings`). Entra na mesma fila
- * das tarefas (sem contar como tarefa do usuário). Lança `SampleError` (com status) ou `VoiceError`.
+ * MP3 do teste com a configuração dada (já validada por `parseVoiceSettings`): o texto digitado ou, vazio, a frase
+ * de amostra. Entra na mesma fila das tarefas (sem contar como tarefa do usuário). Lança `SampleError` (com
+ * status) ou `VoiceError`. `apiKey` só é usada pelo motor da IA.
  */
-export async function synthesizeSample(userId: string, settings: VoiceSettings): Promise<Buffer> {
-  const resolved = await resolveEngine(settings.voice);
+export async function synthesizeSample(
+  userId: string,
+  settings: VoiceSettings,
+  apiKey: string,
+  text?: string,
+): Promise<Buffer> {
+  const spoken = text?.trim() ? text.trim() : SAMPLE_TEXT;
+  if (spoken.length > SAMPLE_TEXT_MAX) throw new SampleError(400, MSG_SAMPLE_TEXT_LONG);
+  const resolved = await resolveEngine(settings, apiKey);
   if (!resolved.ok) throw new SampleError(503, resolved.message);
 
-  const key = cacheKey(settings, SAMPLE_TEXT);
+  const key = cacheKey(settings, spoken);
   const hit = await cacheGet(key);
   if (hit) return hit;
 
@@ -544,7 +563,7 @@ export async function synthesizeSample(userId: string, settings: VoiceSettings):
         try {
           await raceAbort(
             (async () => {
-              await resolved.engine.synthesize([{ n: 1, text: SAMPLE_TEXT }], settings, controller.signal, (_n, wav) => {
+              await resolved.engine.synthesize([{ n: 1, text: spoken }], settings, controller.signal, (_n, wav) => {
                 pending = pending.then(async () => {
                   out.mp3 = await encodeMp3(wav, { transfer: true });
                 });

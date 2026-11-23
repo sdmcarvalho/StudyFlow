@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { PiperEngine } from "@/features/voz/engine/piper";
 import { parseWav } from "@/features/voz/wav";
+import { DEFAULT_VOICE_SETTINGS } from "@/features/voz/settings-schema";
 
 const RATES: Record<string, number> = {
   "pt_BR-faber-medium": 22050,
@@ -18,7 +19,7 @@ describe.skipIf(!process.env.STUDYFLOW_VOZ_PYTHON)("Piper de verdade", () => {
         { n: 1, text: "Olá, esta é a primeira célula." },
         { n: 2, text: "E esta é a segunda, com acentuação: ação, coração e pé." },
       ],
-      { voice, speed: 1, volume: 1 },
+      { ...DEFAULT_VOICE_SETTINGS, voice },
       new AbortController().signal,
       (n, wav) => got.push({ n, wav }),
     );

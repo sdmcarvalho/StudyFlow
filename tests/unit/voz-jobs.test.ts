@@ -23,6 +23,7 @@ import {
   type JobStatus,
 } from "@/features/voz/jobs";
 import { MSG_FEW_CELLS } from "@/features/voz/range";
+import { DEFAULT_VOICE_SETTINGS } from "@/features/voz/settings-schema";
 import { db } from "@/lib/db";
 import { createTestUser, signInAs, signOut } from "./helpers/auth";
 
@@ -290,6 +291,29 @@ describe("createJob: validação", () => {
         message: "A célula 2 tem 20 001 caracteres falados; o limite por célula é 20 000. Divida a célula.",
       });
     }
+  });
+
+  it("motor IA sem chave salva dá 503 sem pedir o motor", async () => {
+    await db.voiceSettings.create({ data: { userId: userA.id, engine: "ia" } });
+    const studyId = await makeStudy(userA, TEXTS);
+    expect(await create(userA, studyId, 1, 4)).toEqual({
+      ok: false,
+      status: 503,
+      message: "Configure a chave da voz por IA.",
+    });
+    expect(getEngine).not.toHaveBeenCalled();
+  });
+
+  it("motor IA com chave: o motor recebe a configuração e a chave à parte", async () => {
+    await db.voiceSettings.create({ data: { userId: userA.id, engine: "ia", aiApiKey: "sk-teste-invalida" } });
+    const studyId = await makeStudy(userA, TEXTS);
+    const id = await createOk(userA, studyId, 1, 4);
+    expect((await waitDone(userA.id, id)).state).toBe("pronto");
+    const [settingsArg, keyArg] = vi.mocked(getEngine).mock.calls[0];
+    expect(settingsArg).toMatchObject({ engine: "ia" });
+    expect(settingsArg).not.toHaveProperty("aiApiKey");
+    expect(keyArg).toBe("sk-teste-invalida");
+    expect(JSON.stringify(getJobStatus(userA.id, id))).not.toContain("sk-teste-invalida");
   });
 
   it("sem motor dá 503", async () => {
@@ -616,23 +640,44 @@ describe("relógio: inatividade, tempo máximo e retenção", () => {
 });
 
 describe("synthesizeSample", () => {
-  const settings = { voice: VOICE, speed: 1.2, volume: 0.8 };
+  const settings = { ...DEFAULT_VOICE_SETTINGS, voice: VOICE, speed: 1.2, volume: 0.8 };
 
   it("gera o MP3 da frase fixa pelo motor e reaproveita o cache", async () => {
-    const mp3 = await synthesizeSample(userA.id, settings);
+    const mp3 = await synthesizeSample(userA.id, settings, "");
     expect(Buffer.isBuffer(mp3)).toBe(true);
     expect(mp3.length).toBeGreaterThan(0);
     expect(calls).toEqual([[{ n: 1, text: "Esta é uma amostra da voz escolhida." }]]);
-    const again = await synthesizeSample(userA.id, settings);
+    const again = await synthesizeSample(userA.id, settings, "");
     expect(again.equals(mp3)).toBe(true);
     expect(calls).toHaveLength(1);
+  });
+
+  it("fala o texto digitado no teste, e o cache separa por texto", async () => {
+    await synthesizeSample(userA.id, settings, "", "Teste do usuário.");
+    expect(calls).toEqual([[{ n: 1, text: "Teste do usuário." }]]);
+    await synthesizeSample(userA.id, settings, "", "   ");
+    expect(calls[1]).toEqual([{ n: 1, text: "Esta é uma amostra da voz escolhida." }]);
+  });
+
+  it("texto de teste com mais de 300 caracteres: 400", async () => {
+    await expect(synthesizeSample(userA.id, settings, "", "a".repeat(301))).rejects.toMatchObject({
+      status: 400,
+      message: "Use no máximo 300 caracteres no teste.",
+    });
+  });
+
+  it("amostra da IA sem chave: 503", async () => {
+    await expect(synthesizeSample(userA.id, { ...settings, engine: "ia" }, "")).rejects.toMatchObject({
+      status: 503,
+      message: "Configure a chave da voz por IA.",
+    });
   });
 
   it("falha do motor na amostra: VoiceError para a rota e registro no servidor", async () => {
     const failing = gatedEngine(new Error("piper caiu"));
     vi.mocked(getEngine).mockResolvedValueOnce(failing.engine);
     failing.release();
-    const error = await synthesizeSample(userA.id, settings).catch((e: unknown) => e);
+    const error = await synthesizeSample(userA.id, settings, "").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(VoiceError);
     expect((error as Error).message).toBe("A geração de voz falhou.");
     expect(errorSpy).toHaveBeenCalledWith("Falha na geração da amostra de voz:", expect.objectContaining({ message: "piper caiu" }));
@@ -640,9 +685,9 @@ describe("synthesizeSample", () => {
 
   it("sem motor: 503; motor real com voz não instalada: 503", async () => {
     vi.mocked(getEngine).mockResolvedValueOnce(null);
-    await expect(synthesizeSample(userA.id, settings)).rejects.toMatchObject({ status: 503, message: NOT_INSTALLED_ENV });
+    await expect(synthesizeSample(userA.id, settings, "")).rejects.toMatchObject({ status: 503, message: NOT_INSTALLED_ENV });
     delete process.env.STUDYFLOW_VOZ_ENGINE;
-    await expect(synthesizeSample(userA.id, settings)).rejects.toMatchObject({ status: 503, message: VOICE_MISSING });
+    await expect(synthesizeSample(userA.id, settings, "")).rejects.toMatchObject({ status: 503, message: VOICE_MISSING });
   });
 
   it("espera o slot da fila e não conta como tarefa do usuário", async () => {
@@ -651,7 +696,7 @@ describe("synthesizeSample", () => {
     const studyId = await makeStudy(userA, TEXTS);
     const id = await createOk(userA, studyId, 1, 4);
     let done = false;
-    const sample = synthesizeSample(userB.id, settings).then((mp3) => {
+    const sample = synthesizeSample(userB.id, settings, "").then((mp3) => {
       done = true;
       return mp3;
     });
@@ -664,7 +709,7 @@ describe("synthesizeSample", () => {
     const gated2 = gatedEngine();
     vi.mocked(getEngine).mockResolvedValueOnce(gated2.engine);
     const id2 = await createOk(userA, studyId, 1, 3);
-    const sampleA = synthesizeSample(userA.id, { ...settings, speed: 0.7 });
+    const sampleA = synthesizeSample(userA.id, { ...settings, speed: 0.7 }, "");
     gated2.release();
     expect((await sampleA).length).toBeGreaterThan(0);
     expect((await waitDone(userA.id, id2)).state).toBe("pronto");
@@ -676,7 +721,7 @@ describe("synthesizeSample", () => {
     const studyId = await makeStudy(userA, TEXTS);
     fake();
     const id = await createOk(userA, studyId, 1, 4);
-    const sample = synthesizeSample(userB.id, settings);
+    const sample = synthesizeSample(userB.id, settings, "");
     const outcome = sample.then(
       () => null,
       (error: unknown) => error,

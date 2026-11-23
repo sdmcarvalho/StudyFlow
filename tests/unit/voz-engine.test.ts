@@ -7,11 +7,12 @@ import { FakeEngine } from "@/features/voz/engine/fake";
 import { getEngine } from "@/features/voz/engine/index";
 import { defaultPiperCommand, PiperEngine, venvPython, type PiperCommand } from "@/features/voz/engine/piper";
 import { VoiceCancelledError, VoiceError, type SpeechItem } from "@/features/voz/engine/types";
-import type { VoiceSettings } from "@/features/voz/settings-schema";
+import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from "@/features/voz/settings-schema";
+import { QwenEngine } from "@/features/voz/engine/qwen";
 import { parseWav } from "@/features/voz/wav";
 
 const VOICE = "pt_BR-faber-medium";
-const settings: VoiceSettings = { voice: VOICE, speed: 1, volume: 1 };
+const settings: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS };
 const FAKE_PIPER = path.resolve("tests/unit/helpers/fake-piper.mjs");
 const fakeCommand: PiperCommand = { file: process.execPath, baseArgs: [FAKE_PIPER] };
 
@@ -94,7 +95,7 @@ async function waitFor(file: string) {
 
 describe("PiperEngine (contra o falso executável)", () => {
   it("monta a linha de comando da spec, em lista, sem o texto", async () => {
-    await run(piper(), [{ n: 1, text: "Olá mundo" }], { s: { voice: VOICE, speed: 2, volume: 0.8 } });
+    await run(piper(), [{ n: 1, text: "Olá mundo" }], { s: { ...settings, speed: 2, volume: 0.8 } });
     const argv: string[] = await readLog("argv.json");
     expect(argv.slice(0, 4)).toEqual(["-m", VOICE, "--data-dir", path.join(vozRoot, "voices")]);
     expect(argv[4]).toBe("-i");
@@ -460,5 +461,19 @@ describe("getEngine", () => {
     const engine = await getEngine();
     expect(engine).toBeInstanceOf(PiperEngine);
     expect((engine as PiperEngine).command.file).toBe(process.execPath);
+  });
+});
+
+describe("getEngine com o motor IA", () => {
+  const ia: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS, engine: "ia" };
+
+  it("IA sem chave: null; com chave: QwenEngine (sem precisar do Piper)", async () => {
+    expect(await getEngine(ia, "")).toBeNull();
+    expect(await getEngine(ia, "sk-teste-invalida")).toBeInstanceOf(QwenEngine);
+  });
+
+  it("o motor falso continua mandando nos testes", async () => {
+    process.env.STUDYFLOW_VOZ_ENGINE = "fake";
+    expect(await getEngine(ia, "sk-teste-invalida")).toBeInstanceOf(FakeEngine);
   });
 });

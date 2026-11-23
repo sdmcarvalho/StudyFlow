@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cacheDir, cacheGet, cacheKey, cachePrune, cachePut } from "@/features/voz/cache";
-import type { VoiceSettings } from "@/features/voz/settings-schema";
+import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from "@/features/voz/settings-schema";
 
 const HOUR = 60 * 60 * 1000;
-const base: VoiceSettings = { voice: "pt_BR-faber-medium", speed: 1, volume: 1 };
+const base: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS };
 
 let dir: string;
 let savedDir: string | undefined;
@@ -118,5 +118,34 @@ describe("cachePrune", () => {
     await fs.utimes(stray, when, when);
     await cachePrune();
     await expect(fs.stat(stray)).rejects.toThrow();
+  });
+});
+
+describe("cacheKey com o motor IA", () => {
+  const ia: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS, engine: "ia" };
+
+  it("Piper e IA com o mesmo texto dão chaves diferentes", () => {
+    expect(cacheKey(ia, "Olá")).not.toBe(cacheKey(base, "Olá"));
+  });
+
+  it.each([
+    ["aiBaseUrl", "wss://dashscope.aliyuncs.com/api-ws/v1/realtime"],
+    ["aiModel", "qwen3-tts-instruct-flash-realtime"],
+    ["aiLanguage", "English"],
+    ["aiVoice", "Ethan"],
+    ["speed", 1.5],
+    ["volume", 0.5],
+  ])("muda quando muda %s", (field, value) => {
+    expect(cacheKey({ ...ia, [field]: value }, "Olá")).not.toBe(cacheKey(ia, "Olá"));
+  });
+
+  it("o comando só conta nos modelos instruct", () => {
+    expect(cacheKey({ ...ia, aiInstructions: "devagar" }, "Olá")).toBe(cacheKey(ia, "Olá"));
+    const instruct = { ...ia, aiModel: "qwen3-tts-instruct-flash-realtime" };
+    expect(cacheKey({ ...instruct, aiInstructions: "devagar" }, "Olá")).not.toBe(cacheKey(instruct, "Olá"));
+  });
+
+  it("com Piper, os campos da IA não mudam a chave", () => {
+    expect(cacheKey({ ...base, aiVoice: "Ethan" }, "Olá")).toBe(cacheKey(base, "Olá"));
   });
 });
