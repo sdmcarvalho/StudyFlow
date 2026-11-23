@@ -57,12 +57,13 @@ test("o superusuário vê Usuários logo abaixo de Configuração e abre a tela"
   await login(page);
   await page.goto("/estudo");
 
+  // Estudo, Testes, Calendário, Agenda, Configuração e, só para o superusuário, Usuários.
   const links = mainNav(page).getByRole("link");
-  await expect(links).toHaveCount(5);
-  await expect(links.nth(3)).toContainText("Configuração");
-  await expect(links.nth(4)).toContainText("Usuários");
+  await expect(links).toHaveCount(6);
+  await expect(links.nth(4)).toContainText("Configuração");
+  await expect(links.nth(5)).toContainText("Usuários");
 
-  await links.nth(4).click();
+  await links.nth(5).click();
   await expect(page).toHaveURL(/\/usuarios$/);
   await expect(page.getByRole("heading", { name: "Usuários", level: 1 })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(E2E_SUPER.email) })).toContainText("Superusuário");
@@ -75,7 +76,7 @@ test("o superusuário cria um usuário; ele entra sem ver Usuários, recebe 404 
 
   await login(page, { email: MARIA.email, password: MARIA.senha });
   await page.goto("/estudo");
-  await expect(mainNav(page).getByRole("link")).toHaveCount(4);
+  await expect(mainNav(page).getByRole("link")).toHaveCount(5);
   await expect(mainNav(page).getByRole("link", { name: "Usuários" })).toHaveCount(0);
 
   await page.goto("/usuarios");
