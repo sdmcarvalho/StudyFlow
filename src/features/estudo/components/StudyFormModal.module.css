@@ -55,3 +55,8 @@
   gap: var(--space-3);
   margin-top: var(--space-6);
 }
+
+/* Backup fica à esquerda, separado de Cancelar e Salvar. */
+.backup {
+  margin-right: auto;
+}

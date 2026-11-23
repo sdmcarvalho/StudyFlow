@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { todayIso } from "@/lib/dates";
 import { createStudyRecord, updateStudyRecord } from "../actions";
+import { downloadBackup } from "../backup-client";
 import type { StudyRecordRow } from "../list";
 import { MAX_FOLDER_CHARS, normalizeFolderPath, withTrailingSeparator } from "../folder-path";
 import { parseStudyRecordInput, type FieldErrors } from "../schema";
@@ -46,6 +47,8 @@ function StudyForm({ record, baseDir, onCancel, onSaved, onError }: StudyFormPro
   const [dataInicial, setDataInicial] = useState(record?.dataInicial ?? todayIso());
   const [errors, setErrors] = useState<FieldErrors>({});
   const [pending, setPending] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
   // O seletor de pastas aparece no lugar do formulário; o estado dos campos fica aqui e não se perde.
   const [browsing, setBrowsing] = useState(false);
   const [focusAfterBrowse, setFocusAfterBrowse] = useState<"pasta" | "procurar" | null>(null);
@@ -73,6 +76,19 @@ function StudyForm({ record, baseDir, onCancel, onSaved, onError }: StudyFormPro
         onCancel={() => closeBrowser(null)}
       />
     );
+  }
+
+  /** Baixa o zip da pasta SALVA do registro (o que está no campo Pasta só vale depois de Salvar). */
+  async function handleBackup() {
+    if (!record || backingUp) return;
+    setBackingUp(true);
+    setBackupError(null);
+    try {
+      const result = await downloadBackup(record.id);
+      if (!result.ok) setBackupError(result.message);
+    } finally {
+      setBackingUp(false);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -147,7 +163,23 @@ function StudyForm({ record, baseDir, onCancel, onSaved, onError }: StudyFormPro
           onChange={(event) => setDataInicial(event.target.value)}
         />
       </Field>
+      {backupError ? (
+        <p className={styles.error} role="alert">
+          {backupError}
+        </p>
+      ) : null}
       <div className={styles.actions}>
+        {record ? (
+          <Button
+            variant="secondary"
+            className={styles.backup}
+            disabled={backingUp}
+            title="Baixa um zip com os arquivos da pasta deste Estudo"
+            onClick={() => void handleBackup()}
+          >
+            {backingUp ? "Preparando…" : "Backup"}
+          </Button>
+        ) : null}
         <Button variant="secondary" onClick={onCancel}>
           Cancelar
         </Button>

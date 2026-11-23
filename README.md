@@ -31,6 +31,8 @@ Cada Estudo tem uma pasta real no disco (caminho absoluto do Windows, como `C:\E
 
 A variável opcional `STUDYFLOW_BASE_DIR` (padrão `C:\StudyFlow`) define a pasta base: o `npm run db:seed` cria `<base>\<nome>` para cada registro de exemplo, e o modal de novo Estudo começa com `<base>\` no campo Pasta. Na prática, as pastas de cada usuário ficam em `<base>\<pasta do usuário>` (ver Autenticação). Os testes e2e usam uma pasta temporária própria.
 
+**Backup da pasta.** No modal "Editar registro", o botão **Backup** baixa `<pasta> - backup AAAA-MM-DD.zip` com tudo o que há na pasta salva do Estudo (`imagens\`, `audios\`…), menos atalhos e temporários `.tmp`. Dentro do zip os caminhos começam na pasta base (por exemplo `Sandro/AprendizaMaquina/imagens/x.png`): para copiar a pasta da VPS para o computador, extraia o zip em `C:\StudyFlow`. O zip não tem compressão (imagens e MP3 já são comprimidos), é montado arquivo por arquivo e aceita até 4 GB e 65 535 arquivos. Só o dono do Estudo baixa; uma pasta de outro sistema operacional (caminho do Linux num servidor Windows) recusa o backup.
+
 ## Voz (ler e gravar em MP3)
 
 Na tela **Estudo**, cada registro tem o botão **Voz**. Ele abre uma tela onde você escolhe um intervalo de células do Estudo (inicial e final) e então:
