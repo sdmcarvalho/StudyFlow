@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cache } from "react";
 import { listStudyCards } from "@/features/cards/queries";
 import { EditorView } from "@/features/estudo/editor/components/EditorView";
+import { isForeignPath } from "@/features/estudo/path-api";
 import { getStudyDocument } from "@/features/estudo/queries";
 import { getCurrentUser, requireUser } from "@/lib/current-user";
 import styles from "./page.module.css";
@@ -45,6 +46,7 @@ export default async function EstudoEditorPage({ params, searchParams }: PagePro
       studyId={doc.id}
       descricao={doc.descricao}
       pasta={doc.pasta}
+      pastaDeOutroSistema={isForeignPath(doc.pasta)}
       initialCells={doc.cells}
       initialCards={cards}
       focusCellId={focusCellId}

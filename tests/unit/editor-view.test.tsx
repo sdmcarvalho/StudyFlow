@@ -28,9 +28,17 @@ const uploadMock = vi.mocked(uploadImage);
 const PASTA = "C:\\Estudos\\Física";
 const SAVED = { ok: true as const, data: { savedAt: "2026-10-25T10:00:00.000Z" } };
 
-function setup(initialCells: Cell[] = [], { pasta = PASTA } = {}) {
+function setup(initialCells: Cell[] = [], { pasta = PASTA, pastaDeOutroSistema = false } = {}) {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  const utils = render(<EditorView studyId="S1" descricao="Física II" pasta={pasta} initialCells={initialCells} />);
+  const utils = render(
+    <EditorView
+      studyId="S1"
+      descricao="Física II"
+      pasta={pasta}
+      pastaDeOutroSistema={pastaDeOutroSistema}
+      initialCells={initialCells}
+    />,
+  );
   return { user, ...utils };
 }
 
@@ -493,6 +501,34 @@ describe("EditorView — imagens", () => {
     type(textarea, "ok");
     await flush(2000);
     expect(saveMock).toHaveBeenCalled();
+  });
+
+  it("pasta de outro sistema: explica o motivo e desabilita Imagem e Narrar", async () => {
+    const { user } = setup(TWO, { pasta: "/var/lib/studyflow/Ana/Calculo", pastaDeOutroSistema: true });
+    await flush();
+    expect(
+      screen.getByText(
+        "A pasta deste Estudo é um caminho do Linux, e este servidor roda no Windows. Troque a pasta do Estudo para usar imagens.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Defina uma pasta válida para usar imagens")).not.toBeInTheDocument();
+    await edit(user, 1);
+    expect(screen.getByRole("button", { name: "Imagem" })).toBeDisabled();
+    const narrar = screen.getByRole("button", { name: "Narrar" });
+    expect(narrar).toBeDisabled();
+    expect(narrar).toHaveAttribute(
+      "title",
+      "A pasta deste Estudo é um caminho do Linux, e este servidor roda no Windows. Troque a pasta do Estudo para narrar.",
+    );
+  });
+
+  it("pasta do Windows num servidor Linux: o aviso fala do Windows", () => {
+    setup(TWO, { pasta: "C:\\Estudos\\Calculo", pastaDeOutroSistema: true });
+    expect(
+      screen.getByText(
+        "A pasta deste Estudo é um caminho do Windows, e este servidor roda no Linux. Troque a pasta do Estudo para usar imagens.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("pasta válida: Imagem abre o diálogo e insere o Markdown na célula em edição", async () => {

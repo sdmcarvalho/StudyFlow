@@ -11,7 +11,7 @@ import { CellCardsModal } from "@/features/cards/components/CellCardsModal";
 import type { CardRow } from "@/features/cards/types";
 import { captureCardSource } from "../card-source";
 import { CONTENT_LIMIT_MESSAGE, MAX_CELLS, type Cell } from "../../content-schema";
-import { normalizeFolderPath } from "../../folder-path";
+import { flavorOf, normalizeFolderPath } from "../../folder-path";
 import type { EditorMode } from "../editor-mode";
 import { applyFormat, type FormatAction } from "../markdown-format";
 import { cellAudioUrls, fetchCellAudios, narrateCell, type CellAudioMeta } from "../narration";
@@ -26,17 +26,37 @@ import { Toolbar } from "./Toolbar";
 import { UnsavedDialog } from "./UnsavedDialog";
 import styles from "./EditorView.module.css";
 
+/** Por que a pasta não serve para imagens e áudios neste servidor (`null` = serve). */
+function folderProblem(pasta: string, deOutroSistema: boolean, uso: "usar imagens" | "narrar"): string | null {
+  if (!normalizeFolderPath(pasta).ok) {
+    return uso === "narrar" ? "Defina uma pasta válida para guardar áudios" : "Defina uma pasta válida para usar imagens";
+  }
+  if (!deOutroSistema) return null;
+  const [dela, daqui] = flavorOf(pasta) === "posix" ? ["Linux", "Windows"] : ["Windows", "Linux"];
+  return `A pasta deste Estudo é um caminho do ${dela}, e este servidor roda no ${daqui}. Troque a pasta do Estudo para ${uso}.`;
+}
+
 type EditorViewProps = {
   studyId: string;
   descricao: string;
   pasta: string;
+  /** A pasta é de outro sistema operacional que o do servidor (ex.: caminho do Linux num servidor Windows). */
+  pastaDeOutroSistema?: boolean;
   initialCells: Cell[];
   initialCards?: CardRow[];
   /** Célula a destacar ao abrir (link vindo do calendário). */
   focusCellId?: string | null;
 };
 
-export function EditorView({ studyId, descricao, pasta, initialCells, initialCards = [], focusCellId = null }: EditorViewProps) {
+export function EditorView({
+  studyId,
+  descricao,
+  pasta,
+  pastaDeOutroSistema = false,
+  initialCells,
+  initialCards = [],
+  focusCellId = null,
+}: EditorViewProps) {
   const { cells, saveState, changeText, addBelow, split, remove, undoRemove, reorder, togglePin, resizeImage, saveNow } =
     useEditorDocument(studyId, initialCells);
   const { toast, show, hide } = useToast();
@@ -83,7 +103,9 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
     return true;
   }
 
-  const imagesEnabled = useMemo(() => normalizeFolderPath(pasta).ok, [pasta]);
+  const imageProblem = useMemo(() => folderProblem(pasta, pastaDeOutroSistema, "usar imagens"), [pasta, pastaDeOutroSistema]);
+  const audioProblem = useMemo(() => folderProblem(pasta, pastaDeOutroSistema, "narrar"), [pasta, pastaDeOutroSistema]);
+  const imagesEnabled = imageProblem === null;
   const pending = saveState.status !== "idle" && saveState.status !== "saved";
   const guard = useUnsavedGuard(pending);
 
@@ -265,8 +287,8 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
   const narrateHint =
     currentId === null
       ? "Selecione uma célula"
-      : !imagesEnabled
-        ? "Defina uma pasta válida para guardar áudios"
+      : audioProblem !== null
+        ? audioProblem
         : !/[\p{L}\p{N}]/u.test(toSpeakable(currentText))
           ? "Esta célula não tem texto para narrar"
           : null;
@@ -416,7 +438,7 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
         onSave={() => void handleSave()}
       />
 
-      {imagesEnabled ? null : <p className={styles.warning}>Defina uma pasta válida para usar imagens</p>}
+      {imageProblem === null ? null : <p className={styles.warning}>{imageProblem}</p>}
 
       <div className={styles.cells}>
         <CellList

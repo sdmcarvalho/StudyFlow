@@ -50,6 +50,13 @@ describe("página /estudo/[id]", () => {
     expect(await generateMetadata(props("abc 1"))).toEqual({ title: "Física II · StudyFlow" });
   });
 
+  it("pasta de outro sistema operacional: o editor avisa em vez de falhar ao narrar", async () => {
+    const outra = process.platform === "win32" ? "/var/lib/studyflow/Ana/Fisica" : "C:\\Estudos\\Fisica";
+    getMock.mockResolvedValue({ id: "x", descricao: "Física II", pasta: outra, cells: [{ id: "a", texto: "olá" }] });
+    render(await EstudoEditorPage(props("x")));
+    expect(screen.getByText(/A pasta deste Estudo é um caminho do .+ Troque a pasta do Estudo para usar imagens\./)).toBeInTheDocument();
+  });
+
   it("abre o editor na célula indicada em ?celula= (link do calendário)", async () => {
     getMock.mockResolvedValue({
       id: "abc",
