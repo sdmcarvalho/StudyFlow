@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   collectBackupEntries,
   createZipStream,
@@ -102,6 +102,20 @@ describe("collectBackupEntries", () => {
   it("pasta inexistente: lista vazia", async () => {
     expect(await collectBackupEntries(path.join(dir, "nao-existe"), "x")).toEqual([]);
   });
+
+  it("erro ao ler uma subpasta: falha em vez de um backup incompleto", async () => {
+    await put("imagens/a.png", "png");
+    const original = fs.readdir;
+    const spy = vi.spyOn(fs, "readdir").mockImplementation((async (target: string, options: unknown) => {
+      if (String(target).endsWith("imagens")) throw Object.assign(new Error("acesso negado"), { code: "EACCES" });
+      return original(target, options as never);
+    }) as typeof fs.readdir);
+    try {
+      await expect(collectBackupEntries(dir, "x")).rejects.toThrow("acesso negado");
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe("zipFitsLimits", () => {
@@ -128,6 +142,22 @@ describe("createZipStream", () => {
       expect(item.flags & 0x0800).toBe(0x0800);
       expect(item.crc).toBe(zlib.crc32(item.data));
     }
+  });
+
+  it("arquivo maior que um pedaço de leitura: bytes e CRC iguais", async () => {
+    const big = Buffer.alloc(3 * 1024 * 1024 + 17);
+    for (let i = 0; i < big.length; i++) big[i] = (i * 31) & 0xff;
+    await put("audios/longo.mp3", big);
+    const items = readZip(await readAll(createZipStream(await collectBackupEntries(dir, "x"))));
+    expect(items[0].data.equals(big)).toBe(true);
+    expect(items[0].crc).toBe(zlib.crc32(big));
+  });
+
+  it("arquivo que muda de tamanho depois da listagem: o stream falha", async () => {
+    await put("audios/c1.mp3", "curto");
+    const entries = await collectBackupEntries(dir, "x");
+    await put("audios/c1.mp3", "agora bem mais comprido");
+    await expect(readAll(createZipStream(entries))).rejects.toThrow();
   });
 
   it("lista vazia: zip válido sem entradas", async () => {

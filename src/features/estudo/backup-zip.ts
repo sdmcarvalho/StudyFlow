@@ -1,5 +1,6 @@
 // Backup da pasta do Estudo em zip (só para o servidor). Zip simples (sem ZIP64), método STORE: imagens e
-// MP3 já vêm comprimidos. O stream lê um arquivo por vez, então a pasta nunca fica inteira na memória.
+// MP3 já vêm comprimidos. Cada arquivo é lido em pedaços de 1 MB (uma passada para o CRC, outra para os
+// dados): nem a pasta nem um arquivo grande ficam inteiros na memória.
 import fs from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -21,6 +22,7 @@ const CENTRAL_HEADER = 46;
 const END_RECORD = 22;
 const UTF8_FLAG = 0x0800;
 const VERSION = 20;
+const CHUNK = 1024 * 1024;
 
 function segments(folder: string): string[] {
   const separator = flavorOf(folder) === "posix" ? "/" : "\\";
@@ -42,29 +44,40 @@ export function zipRootName(folder: string, base: string): string {
   return folderSegments[folderSegments.length - 1] ?? "Estudo";
 }
 
-/** Arquivos comuns da pasta (recursivo), em ordem, sem links e sem `*.tmp`. Pasta inexistente → `[]`. */
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+/**
+ * Arquivos comuns da pasta (recursivo), em ordem, sem links e sem `*.tmp`. Pasta inexistente → `[]`; qualquer
+ * outro erro de leitura (inclusive numa subpasta) lança, para nunca sair um backup incompleto. Para de listar
+ * logo depois de passar de 65 535 arquivos (o `zipFitsLimits` recusa a lista).
+ */
 export async function collectBackupEntries(folder: string, root: string): Promise<BackupEntry[]> {
   const result: BackupEntry[] = [];
-  async function walk(dir: string, prefix: string): Promise<void> {
+  async function walk(dir: string, prefix: string, isRoot: boolean): Promise<void> {
     let items: import("node:fs").Dirent[];
     try {
       items = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
+    } catch (error) {
+      if (isRoot && isMissing(error)) return;
+      throw error;
     }
     for (const item of items) {
+      if (result.length > MAX_ENTRIES) return;
       const file = path.join(dir, item.name);
       const name = `${prefix}/${item.name}`;
       if (item.isSymbolicLink()) continue;
       if (item.isDirectory()) {
-        await walk(file, name);
+        await walk(file, name, false);
       } else if (item.isFile() && !item.name.endsWith(".tmp")) {
         const stat = await fs.lstat(file).catch(() => null);
         if (stat?.isFile()) result.push({ name, file, size: stat.size, mtime: stat.mtime });
       }
     }
   }
-  await walk(folder, root);
+  await walk(folder, root, true);
   return result.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
@@ -86,6 +99,31 @@ function dosDateTime(date: Date): { time: number; day: number } {
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
   const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
   return { time, day };
+}
+
+/** Lê `file` em pedaços; falha se o tamanho não for o da listagem (o arquivo mudou no meio). */
+async function* readChunks(file: string, size: number): AsyncGenerator<Buffer> {
+  const handle = await fs.open(file, "r");
+  try {
+    const buffer = Buffer.alloc(Math.min(CHUNK, Math.max(size, 1)));
+    let total = 0;
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, total);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total > size) break;
+      yield Buffer.from(buffer.subarray(0, bytesRead));
+    }
+    if (total !== size) throw new Error(`O arquivo ${file} mudou durante o backup.`);
+  } finally {
+    await handle.close();
+  }
+}
+
+async function crcOf(file: string, size: number): Promise<number> {
+  let crc = 0;
+  for await (const chunk of readChunks(file, size)) crc = zlib.crc32(chunk, crc);
+  return crc;
 }
 
 type Written = { name: Buffer; crc: number; size: number; offset: number; time: number; day: number };
@@ -136,39 +174,45 @@ function endRecord(count: number, size: number, offset: number): Buffer {
 
 /** O zip como stream: cabeçalho local + dados de cada arquivo e, no fim, o diretório central. */
 export function createZipStream(entries: BackupEntry[]): ReadableStream<Uint8Array> {
-  const written: Written[] = [];
-  let index = 0;
-  let offset = 0;
+  async function* parts(): AsyncGenerator<Buffer> {
+    const written: Written[] = [];
+    let offset = 0;
+    for (const entry of entries) {
+      const { time, day } = dosDateTime(entry.mtime);
+      const item: Written = {
+        name: Buffer.from(entry.name, "utf8"),
+        crc: await crcOf(entry.file, entry.size),
+        size: entry.size,
+        offset,
+        time,
+        day,
+      };
+      const header = localHeader(item);
+      if (offset + header.length + entry.size > MAX_BYTES) throw new Error("O zip passou de 4 GB.");
+      written.push(item);
+      offset += header.length + entry.size;
+      yield header;
+      // A segunda leitura confere o tamanho de novo; um conteúdo trocado entre as passadas muda o CRC, e o
+      // descompactador acusa o erro.
+      yield* readChunks(entry.file, entry.size);
+    }
+    const central = Buffer.concat(written.map(centralHeader));
+    yield central;
+    yield endRecord(written.length, central.length, offset);
+  }
+  const iterator = parts();
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        if (index < entries.length) {
-          const entry = entries[index++];
-          const data = await fs.readFile(entry.file);
-          const { time, day } = dosDateTime(entry.mtime);
-          const item: Written = {
-            name: Buffer.from(entry.name, "utf8"),
-            crc: zlib.crc32(data),
-            size: data.length,
-            offset,
-            time,
-            day,
-          };
-          const header = localHeader(item);
-          if (offset + header.length + data.length > MAX_BYTES) throw new Error("O zip passou de 4 GB.");
-          written.push(item);
-          offset += header.length + data.length;
-          controller.enqueue(new Uint8Array(header));
-          controller.enqueue(new Uint8Array(data));
-          return;
-        }
-        const central = Buffer.concat(written.map(centralHeader));
-        controller.enqueue(new Uint8Array(central));
-        controller.enqueue(new Uint8Array(endRecord(written.length, central.length, offset)));
-        controller.close();
+        const { done, value } = await iterator.next();
+        if (done) controller.close();
+        else controller.enqueue(new Uint8Array(value));
       } catch (error) {
         controller.error(error);
       }
+    },
+    async cancel() {
+      await iterator.return(undefined);
     },
   });
 }

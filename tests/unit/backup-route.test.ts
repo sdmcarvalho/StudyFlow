@@ -17,6 +17,7 @@ import {
   MSG_BACKUP_EMPTY,
   MSG_BACKUP_FOLDER,
   MSG_BACKUP_FOREIGN,
+  MSG_BACKUP_OUTSIDE,
   MSG_BACKUP_TOO_BIG,
 } from "@/app/(app)/estudo/[id]/backup/route";
 import { zipFitsLimits } from "@/features/estudo/backup-zip";
@@ -76,7 +77,7 @@ async function message(response: Response) {
 
 describe("GET /estudo/[id]/backup", () => {
   it("o dono recebe o zip com os caminhos a partir da pasta base", async () => {
-    const pasta = path.join(base, "Ana", "Aprend");
+    const pasta = path.join(base, userA.folderName, "Aprend");
     await fs.mkdir(path.join(pasta, "imagens"), { recursive: true });
     await fs.writeFile(path.join(pasta, "imagens", "a.png"), "png");
     const id = await createStudy(userA, pasta);
@@ -89,11 +90,19 @@ describe("GET /estudo/[id]/backup", () => {
     );
     const zip = Buffer.from(await response.arrayBuffer());
     expect(zip.readUInt32LE(0)).toBe(0x04034b50);
-    expect(zip.includes(Buffer.from("Ana/Aprend/imagens/a.png"))).toBe(true);
+    expect(zip.includes(Buffer.from(`${userA.folderName}/Aprend/imagens/a.png`))).toBe(true);
+  });
+
+  it("pasta fora da pasta do usuário (registro antigo apontando para a base): 400 e nada é lido", async () => {
+    await fs.mkdir(path.join(base, userB.folderName, "Segredo"), { recursive: true });
+    await fs.writeFile(path.join(base, userB.folderName, "Segredo", "x.txt"), "do Beto");
+    const response = await call(await createStudy(userA, base));
+    expect(response.status).toBe(400);
+    expect(await message(response)).toBe(MSG_BACKUP_OUTSIDE);
   });
 
   it("outro usuário recebe 404 sem detalhes da pasta", async () => {
-    const pasta = path.join(base, "Ana", "Privado");
+    const pasta = path.join(base, userA.folderName, "Privado");
     await fs.mkdir(pasta, { recursive: true });
     await fs.writeFile(path.join(pasta, "x.txt"), "x");
     const id = await createStudy(userA, pasta);
@@ -104,7 +113,7 @@ describe("GET /estudo/[id]/backup", () => {
   });
 
   it("sem sessão: 401", async () => {
-    const id = await createStudy(userA, path.join(base, "Ana", "Sessao"));
+    const id = await createStudy(userA, path.join(base, userA.folderName, "Sessao"));
     signOut();
     expect((await call(id)).status).toBe(401);
   });
@@ -125,9 +134,9 @@ describe("GET /estudo/[id]/backup", () => {
   });
 
   it("pasta vazia ou inexistente: 404", async () => {
-    const vazia = path.join(base, "Ana", "Vazia");
+    const vazia = path.join(base, userA.folderName, "Vazia");
     await fs.mkdir(vazia, { recursive: true });
-    for (const pasta of [vazia, path.join(base, "Ana", "NaoExiste")]) {
+    for (const pasta of [vazia, path.join(base, userA.folderName, "NaoExiste")]) {
       const response = await call(await createStudy(userA, pasta));
       expect(response.status).toBe(404);
       expect(await message(response)).toBe(MSG_BACKUP_EMPTY);
@@ -135,7 +144,7 @@ describe("GET /estudo/[id]/backup", () => {
   });
 
   it("acima dos limites do zip: 413", async () => {
-    const pasta = path.join(base, "Ana", "Grande");
+    const pasta = path.join(base, userA.folderName, "Grande");
     await fs.mkdir(pasta, { recursive: true });
     await fs.writeFile(path.join(pasta, "x.bin"), "x");
     vi.mocked(zipFitsLimits).mockReturnValueOnce(false);
