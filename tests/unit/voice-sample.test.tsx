@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/features/voz/actions", () => ({ saveVoiceSettings: vi.fn() }));
 
 import { VoiceSettingsForm } from "@/features/voz/components/VoiceSettingsForm";
+import { DEFAULT_VOICE_SETTINGS } from "@/features/voz/settings-schema";
 
 const voices = [
   { id: "pt_BR-edresson-low", label: "edresson (baixa)" },
   { id: "pt_BR-faber-medium", label: "faber (média)" },
 ];
-const initial = { voice: "pt_BR-faber-medium", speed: 1, volume: 1 };
+const initial = { ...DEFAULT_VOICE_SETTINGS, aiApiKeyMasked: "", aiHasKey: false };
 
 const NETWORK = "Não foi possível falar com o servidor. Tente de novo.";
 const GENERIC = "Não foi possível gerar a amostra.";
@@ -37,7 +38,7 @@ let urlCounter: number;
 const createObjectURL = vi.fn();
 const revokeObjectURL = vi.fn();
 
-const button = () => screen.getByRole("button", { name: "Ouvir amostra" });
+const button = () => screen.getByRole("button", { name: "Ouvir teste" });
 const bodyOf = (call: number) => JSON.parse(String(fetchMock.mock.calls[call][1]?.body));
 
 beforeEach(() => {
@@ -82,7 +83,7 @@ describe("VoiceSettingsForm: Ouvir amostra", () => {
     expect(url).toBe("/api/voz/amostra");
     expect(init?.method).toBe("POST");
     expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
-    expect(bodyOf(0)).toEqual({ voice: "pt_BR-edresson-low", speed: 1.5, volume: 0.5 });
+    expect(bodyOf(0)).toEqual({ ...DEFAULT_VOICE_SETTINGS, aiApiKey: "", text: "", voice: "pt_BR-edresson-low", speed: 1.5, volume: 0.5 });
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(FakeAudio.instances).toHaveLength(1);
     expect(FakeAudio.instances[0].src).toBe("blob:amostra-1");
@@ -106,7 +107,7 @@ describe("VoiceSettingsForm: Ouvir amostra", () => {
     const busy = screen.getByRole("button", { name: "Gerando amostra…" });
     expect(busy).toBeDisabled();
     await act(async () => resolve(await mp3()));
-    expect(screen.getByRole("button", { name: "Ouvir amostra" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ouvir teste" })).toBeEnabled();
     expect(FakeAudio.instances).toHaveLength(1);
   });
 
@@ -216,7 +217,7 @@ describe("VoiceSettingsForm: Ouvir amostra", () => {
 
     expect(speed).not.toHaveAttribute("aria-invalid");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(bodyOf(0)).toEqual({ voice: "pt_BR-faber-medium", speed: 1.5, volume: 1 });
+    expect(bodyOf(0)).toEqual({ ...DEFAULT_VOICE_SETTINGS, aiApiKey: "", text: "", voice: "pt_BR-faber-medium", speed: 1.5, volume: 1 });
   });
 
   it("sem vozes instaladas o botão fica desabilitado e nada é pedido", async () => {
@@ -233,7 +234,7 @@ describe("VoiceSettingsForm: Ouvir amostra", () => {
 
     await userEvent.click(button());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Toque em Ouvir amostra de novo para ouvir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Toque em Ouvir teste de novo para ouvir.");
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:amostra-1");
     expect(button()).toBeEnabled();
   });

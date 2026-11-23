@@ -158,6 +158,29 @@ test("Configuração: a seção Voz salva a velocidade e o valor persiste", asyn
   await expect(page.getByRole("region", { name: "Voz", exact: true }).getByLabel("Velocidade")).toHaveValue("1.5");
 });
 
+test("Configuração: motor IA salva e a chave volta mascarada", async ({ page }) => {
+  await page.goto("/configuracao");
+  const section = page.getByRole("region", { name: "Voz", exact: true });
+  await section.getByRole("radio", { name: "IA (nuvem)" }).check();
+  await expect(section.getByLabel("Gateway base URL")).toHaveValue("wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime");
+  await section.getByLabel("Gateway API key").fill("sk-teste-invalida");
+  await section.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Configuração salva." })).toBeVisible();
+
+  await page.reload();
+  const again = page.getByRole("region", { name: "Voz", exact: true });
+  await expect(again.getByRole("radio", { name: "IA (nuvem)" })).toBeChecked();
+  const key = again.getByLabel("Gateway API key");
+  await expect(key).toHaveValue("");
+  await expect(key).toHaveAttribute("placeholder", /sk-t…lida/);
+  expect(await page.content()).not.toContain("sk-teste-invalida");
+
+  // Volta ao Piper para não afetar os outros testes.
+  await again.getByRole("radio", { name: "Piper (local)" }).check();
+  await again.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Configuração salva." })).toBeVisible();
+});
+
 test("Estudo com 1 célula: aviso de células insuficientes e controles desabilitados", async ({ page }) => {
   const shortId = insertStudy({ descricao: "Estudo curto de Voz", pasta: "Estudo-Curto-Voz", cells: ["Só uma célula."] });
   await page.goto(`/estudo/${shortId}/voz`);

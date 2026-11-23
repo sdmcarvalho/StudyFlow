@@ -49,6 +49,7 @@ import { _resetJobsForTests, cancelJob, createJob, getCellMp3, getFullMp3, getJo
 import { getVoiceSettings } from "@/features/voz/queries";
 import { db } from "@/lib/db";
 import { createTestUser, signInAs, signOut } from "./helpers/auth";
+import { DEFAULT_VOICE_SETTINGS } from "@/features/voz/settings-schema";
 
 const STUDY_NOT_FOUND = { ok: false, message: "Registro não encontrado." };
 const CARD_NOT_FOUND = { ok: false, message: "Card ou Estudo não encontrado." };
@@ -295,12 +296,13 @@ describe("um usuário não enxerga nem altera os dados de outro", () => {
   });
 
   it("Voz: B começa com os padrões e salvar a dele não toca na linha de A", async () => {
-    expect(await getVoiceSettings()).toEqual({ voice: "pt_BR-faber-medium", speed: 1, volume: 1 });
+    const PUB = { ...DEFAULT_VOICE_SETTINGS, aiApiKeyMasked: "", aiHasKey: false };
+    expect(await getVoiceSettings()).toEqual(PUB);
 
     const saved = await saveVoiceSettings({ voice: "pt_BR-faber-medium", speed: 2, volume: 0.2 });
-    expect(saved).toEqual({ ok: true, data: { voice: "pt_BR-faber-medium", speed: 2, volume: 0.2 } });
+    expect(saved).toEqual({ ok: true, data: { ...PUB, speed: 2, volume: 0.2 } });
     expect(await db.voiceSettings.count({ where: { userId: userB.id } })).toBe(1);
-    expect(await getVoiceSettings()).toEqual({ voice: "pt_BR-faber-medium", speed: 2, volume: 0.2 });
+    expect(await getVoiceSettings()).toEqual({ ...PUB, speed: 2, volume: 0.2 });
     await expectAUntouched();
   });
 

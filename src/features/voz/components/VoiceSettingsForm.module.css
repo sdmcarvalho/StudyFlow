@@ -41,7 +41,8 @@
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-width: 0;
   height: 44px;
@@ -55,21 +56,66 @@
 }
 
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   border-color: var(--color-primary);
   box-shadow: var(--focus-ring);
   outline: none;
 }
 
 .field input:disabled,
-.field select:disabled {
+.field select:disabled,
+.field textarea:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
 .hasError input,
-.hasError select {
+.hasError select,
+.hasError textarea {
   border-color: var(--color-error);
+}
+
+.field textarea {
+  height: auto;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.engine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.engine legend {
+  width: 100%;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.engine label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.engine input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
 }
 
 .row {
