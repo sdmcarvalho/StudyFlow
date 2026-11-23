@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { summarizeText } from "@/features/ai/actions";
+import { speechHash } from "@/features/voz/narration-hash";
+import { toSpeakable } from "@/features/voz/speakable";
 import { CardFormModal } from "@/features/cards/components/CardFormModal";
 import { CellCardsModal } from "@/features/cards/components/CellCardsModal";
 import type { CardRow } from "@/features/cards/types";
@@ -12,9 +14,11 @@ import { CONTENT_LIMIT_MESSAGE, MAX_CELLS, type Cell } from "../../content-schem
 import { normalizeFolderPath } from "../../folder-path";
 import type { EditorMode } from "../editor-mode";
 import { applyFormat, type FormatAction } from "../markdown-format";
+import { cellAudioUrls, fetchCellAudios, narrateCell, type CellAudioMeta } from "../narration";
 import { applyEditToTextarea } from "../textarea-edit";
 import { useUnsavedGuard } from "../unsaved-guard";
 import { useEditorDocument } from "../use-editor-document";
+import type { CellAudioView } from "./Cell";
 import { CellList } from "./CellList";
 import { EmojiDialog } from "./EmojiDialog";
 import { ImageDialog } from "./ImageDialog";
@@ -46,6 +50,10 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
   const imageOpenRef = useRef(false);
   const summarizingRef = useRef(false);
   const [summarizing, setSummarizing] = useState(false);
+  const narratingRef = useRef(false);
+  const [narrating, setNarrating] = useState(false);
+  /** Narrações guardadas na pasta do Estudo, por id de célula. */
+  const [audios, setAudios] = useState<Record<string, CellAudioMeta>>({});
   const textareasRef = useRef(new Map<string, HTMLTextAreaElement>());
   const [cards, setCards] = useState<CardRow[]>(initialCards);
   const [cardForm, setCardForm] = useState<{ cellId: string; pergunta: string; card?: CardRow } | null>(null);
@@ -241,6 +249,71 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
     }
   }
 
+  // Áudios já narrados (pasta do Estudo): carregados uma vez ao abrir.
+  useEffect(() => {
+    let active = true;
+    void fetchCellAudios(studyId).then((list) => {
+      if (!active) return;
+      setAudios(Object.fromEntries(list.map((meta) => [meta.cellId, meta])));
+    });
+    return () => {
+      active = false;
+    };
+  }, [studyId]);
+
+  const currentText = currentId === null ? "" : (cells.find((cell) => cell.id === currentId)?.texto ?? "");
+  const narrateHint =
+    currentId === null
+      ? "Selecione uma célula"
+      : !imagesEnabled
+        ? "Defina uma pasta válida para guardar áudios"
+        : !/[\p{L}\p{N}]/u.test(toSpeakable(currentText))
+          ? "Esta célula não tem texto para narrar"
+          : null;
+
+  /** Salva o documento e narra a célula atual (o servidor narra o texto salvo). */
+  async function handleNarrate() {
+    if (narratingRef.current || currentId === null || narrateHint !== null) return;
+    const cellId = currentId;
+    narratingRef.current = true;
+    setNarrating(true);
+    try {
+      const saved = await saveNow();
+      if (saved === "invalid") {
+        show(CONTENT_LIMIT_MESSAGE);
+        return;
+      }
+      if (saved !== "saved") {
+        show("Não foi possível salvar o documento; a narração não foi feita.");
+        return;
+      }
+      const result = await narrateCell(studyId, cellId);
+      if (!result.ok) {
+        show(result.message);
+        return;
+      }
+      setAudios((current) => ({ ...current, [cellId]: result.meta }));
+      show("Narração pronta.");
+    } finally {
+      narratingRef.current = false;
+      setNarrating(false);
+    }
+  }
+
+  const audioViews = useMemo(() => {
+    const views: Record<string, CellAudioView> = {};
+    cells.forEach((cell, index) => {
+      const meta = audios[cell.id];
+      if (!meta) return;
+      views[cell.id] = {
+        ...cellAudioUrls(studyId, cell.id, meta.geradoEm),
+        fileName: `${descricao} - célula ${index + 1}.mp3`,
+        stale: speechHash(cell.texto) !== meta.hash,
+      };
+    });
+    return views;
+  }, [audios, cells, descricao, studyId]);
+
   const handleImageError = useCallback((message: string) => show(message), [show]);
 
   function handleModeChange(next: EditorMode) {
@@ -331,6 +404,10 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
         onSummarize={() => void handleSummarize()}
         canSummarize={currentId !== null && !summarizing}
         summarizing={summarizing}
+        onNarrate={() => void handleNarrate()}
+        canNarrate={narrateHint === null && !narrating}
+        narrating={narrating}
+        narrateHint={narrateHint ?? undefined}
         onImage={openImage}
         onEmoji={openEmoji}
         onSplit={handleSplit}
@@ -349,6 +426,7 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
           studyId={studyId}
           focusCellId={focusCellId}
           cardCounts={cardCounts}
+          audios={audioViews}
           onOpenCards={setListCell}
           onReorder={reorder}
           canAddBelow={cells.length < MAX_CELLS}

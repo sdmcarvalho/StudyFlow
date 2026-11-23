@@ -10,11 +10,17 @@ vi.mock("@/features/estudo/editor/upload", () => ({
   uploadImage: vi.fn(),
 }));
 vi.mock("@/features/cards/queries", () => ({ listStudyCards: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/features/estudo/editor/narration", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/features/estudo/editor/narration")>();
+  return { ...real, fetchCellAudios: vi.fn().mockResolvedValue([]), narrateCell: vi.fn() };
+});
 
 import { saveStudyContent } from "@/features/estudo/actions";
 import { CONTENT_LIMIT_MESSAGE, MAX_CELL_CHARS, MAX_CELLS, type Cell } from "@/features/estudo/content-schema";
 import { EditorView } from "@/features/estudo/editor/components/EditorView";
 import { uploadImage } from "@/features/estudo/editor/upload";
+import { fetchCellAudios, narrateCell } from "@/features/estudo/editor/narration";
+import { speechHash } from "@/features/voz/narration-hash";
 
 const saveMock = vi.mocked(saveStudyContent);
 const uploadMock = vi.mocked(uploadImage);
@@ -633,5 +639,102 @@ describe("EditorView — sair sem salvar", () => {
       unblock();
     }
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("EditorView — Narrar", () => {
+  const fetchAudiosMock = vi.mocked(fetchCellAudios);
+  const narrateMock = vi.mocked(narrateCell);
+  const META = { cellId: "a", hash: speechHash("primeira"), geradoEm: "2026-11-23T10:00:00.000Z" };
+  const STALE = "O texto mudou depois da narração. Narre de novo para atualizar.";
+
+  beforeEach(() => {
+    fetchAudiosMock.mockReset();
+    fetchAudiosMock.mockResolvedValue([]);
+    narrateMock.mockReset();
+  });
+
+  it("ao abrir, carrega os áudios e mostra ouvir na célula que tem", async () => {
+    fetchAudiosMock.mockResolvedValue([META]);
+    setup(TWO);
+    await flush();
+    expect(fetchAudiosMock).toHaveBeenCalledWith("S1");
+    expect(within(cell(1)).getByRole("button", { name: "Ouvir narração" })).toBeInTheDocument();
+    expect(within(cell(1)).getByRole("link", { name: "Baixar MP3" })).toHaveAttribute(
+      "download",
+      "Física II - célula 1.mp3",
+    );
+    expect(within(cell(2)).queryByRole("button", { name: "Ouvir narração" })).toBeNull();
+  });
+
+  it("sem célula selecionada, Narrar fica desabilitado com a dica", async () => {
+    setup(TWO);
+    await flush();
+    const button = screen.getByRole("button", { name: "Narrar" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "Selecione uma célula");
+  });
+
+  it("sem pasta válida, a dica é a da pasta", async () => {
+    const { user } = setup(TWO, { pasta: "" });
+    await flush();
+    await edit(user, 1);
+    expect(screen.getByRole("button", { name: "Narrar" })).toHaveAttribute(
+      "title",
+      "Defina uma pasta válida para guardar áudios",
+    );
+  });
+
+  it("salva antes de narrar e depois mostra o áudio", async () => {
+    const order: string[] = [];
+    saveMock.mockImplementation(async () => {
+      order.push("salvar");
+      return SAVED;
+    });
+    narrateMock.mockImplementation(async () => {
+      order.push("narrar");
+      return { ok: true, meta: { ...META, hash: speechHash("primeira nova") } };
+    });
+    const { user } = setup(TWO);
+    await flush();
+    type(await edit(user, 1), "primeira nova");
+    await user.click(screen.getByRole("button", { name: "Narrar" }));
+    await flush();
+    expect(order).toEqual(["salvar", "narrar"]);
+    expect(narrateMock).toHaveBeenCalledWith("S1", "a");
+    expect(screen.getByText("Narração pronta.")).toBeInTheDocument();
+    const play = within(cell(1)).getByRole("button", { name: "Ouvir narração" });
+    expect(play).not.toHaveAttribute("data-stale");
+  });
+
+  it("se o salvamento falhar, não narra", async () => {
+    saveMock.mockResolvedValue({ ok: false, message: "falhou" } as never);
+    const { user } = setup(TWO);
+    await flush();
+    type(await edit(user, 1), "primeira nova");
+    await user.click(screen.getByRole("button", { name: "Narrar" }));
+    await flush();
+    expect(narrateMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Não foi possível salvar o documento; a narração não foi feita.")).toBeInTheDocument();
+  });
+
+  it("erro da narração vira aviso", async () => {
+    narrateMock.mockResolvedValue({ ok: false, message: "Configure a chave da voz por IA." });
+    const { user } = setup(TWO);
+    await flush();
+    await edit(user, 1);
+    await user.click(screen.getByRole("button", { name: "Narrar" }));
+    await flush();
+    expect(screen.getByText("Configure a chave da voz por IA.")).toBeInTheDocument();
+  });
+
+  it("mudar o texto depois da narração deixa o áudio desatualizado", async () => {
+    fetchAudiosMock.mockResolvedValue([META]);
+    const { user } = setup(TWO);
+    await flush();
+    expect(within(cell(1)).getByRole("button", { name: "Ouvir narração" })).not.toHaveAttribute("data-stale");
+    type(await edit(user, 1), "primeira mudada");
+    await flush();
+    expect(within(cell(1)).getByRole("button", { name: "Ouvir narração" })).toHaveAttribute("title", STALE);
   });
 });

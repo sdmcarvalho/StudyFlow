@@ -5,10 +5,11 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import { joinFolder } from "@/features/estudo/folder-path";
 import { ensureFolder } from "@/features/estudo/folders";
+import type { CellAudioMeta } from "./cell-audio-types";
+
+export type { CellAudioMeta };
 
 export const CELL_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
-export type CellAudioMeta = { cellId: string; hash: string; geradoEm: string };
 
 export function audiosDir(folder: string): string {
   return joinFolder(folder, "audios");
