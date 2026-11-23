@@ -95,6 +95,8 @@ export function VoiceSettingsForm({ initial, voices }: { initial: VoiceSettingsP
       const result = await saveVoiceSettings(formValues());
       if (result.ok) {
         setAiApiKey("");
+        // O servidor pode ter mantido a URL salva (Piper com URL nova e chave em branco).
+        setAiBaseUrl(result.data.aiBaseUrl);
         setKeyMask(result.data.aiHasKey ? result.data.aiApiKeyMasked : "");
         show("Configuração salva.");
       } else if (result.fieldErrors) {

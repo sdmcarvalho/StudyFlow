@@ -43,7 +43,10 @@ export async function saveVoiceSettings(input: unknown): Promise<SaveVoiceSettin
     const saved = await db.voiceSettings.findUnique({ where: { userId } });
     const savedKey = saved?.aiApiKey ?? "";
     if (aiApiKey === "" && savedKey !== "" && saved && saved.aiBaseUrl !== settings.aiBaseUrl) {
-      return { ok: false, fieldErrors: { aiApiKey: MSG_AI_KEY_FOR_NEW_URL } };
+      // A chave salva só vale para a URL salva. Com IA, o usuário precisa digitar a chave de novo; com Piper
+      // (campos da IA escondidos, sem onde mostrar o erro), a URL nova é descartada e a salva continua.
+      if (settings.engine === "ia") return { ok: false, fieldErrors: { aiApiKey: MSG_AI_KEY_FOR_NEW_URL } };
+      settings.aiBaseUrl = saved.aiBaseUrl;
     }
     if (settings.engine === "ia") {
       const urlProblem = checkVoiceGatewayUrl(settings.aiBaseUrl);

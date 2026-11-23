@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MSG_QWEN_AUTH,
   MSG_QWEN_DROPPED,
+  MSG_QWEN_NO_AUDIO,
   MSG_QWEN_TIMEOUT,
   QwenEngine,
   qwenRefused,
@@ -209,6 +210,31 @@ describe("QwenEngine", () => {
     });
     await expect(run(new QwenEngine({ apiKey: KEY, socketFactory: f.make }), [{ n: 1, text: "Oi." }])).rejects.toThrow(
       MSG_QWEN_DROPPED,
+    );
+  });
+
+  it("response.done com status de falha vira erro, sem entregar a célula", async () => {
+    const f = factory((conn) => {
+      conn.emit({ type: "response.audio.delta", delta: Buffer.from([1, 0]).toString("base64") });
+      conn.emit({ type: "response.done", response: { status: "failed" } });
+      return true;
+    });
+    const cells: number[] = [];
+    await expect(
+      new QwenEngine({ apiKey: KEY, socketFactory: f.make }).synthesize([{ n: 1, text: "Oi." }], IA, new AbortController().signal, (n) =>
+        cells.push(n),
+      ),
+    ).rejects.toThrow(qwenRefused("failed"));
+    expect(cells).toEqual([]);
+  });
+
+  it("resposta sem nenhum áudio vira erro, em vez de uma célula muda", async () => {
+    const f = factory((conn) => {
+      conn.emit({ type: "response.done", response: { status: "completed" } });
+      return true;
+    });
+    await expect(run(new QwenEngine({ apiKey: KEY, socketFactory: f.make }), [{ n: 1, text: "Oi." }])).rejects.toThrow(
+      MSG_QWEN_NO_AUDIO,
     );
   });
 

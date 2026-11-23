@@ -286,6 +286,26 @@ describe("saveVoiceSettings com o motor IA", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("com Piper, URL mudada e chave em branco: salva, mas a URL da chave fica a salva", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "studyflow-voz-settings-url-"));
+    await fs.mkdir(path.join(dir, "voices"), { recursive: true });
+    await fs.writeFile(path.join(dir, "voices", `${VOICE}.onnx`), "x");
+    await fs.writeFile(path.join(dir, "voices", `${VOICE}.onnx.json`), "{}");
+    vi.stubEnv("STUDYFLOW_VOZ_DIR", dir);
+    try {
+      await saveVoiceSettings(IA);
+      const other = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime";
+      const result = await saveVoiceSettings({ ...IA, engine: "piper", aiApiKey: "", aiBaseUrl: other, speed: 1.5 });
+      expect(result.ok).toBe(true);
+      const full = await getVoiceSettingsWithKey();
+      expect(full.settings).toMatchObject({ engine: "piper", speed: 1.5, aiBaseUrl: IA.aiBaseUrl });
+      expect(full.apiKey).toBe("sk-teste-invalida");
+    } finally {
+      vi.unstubAllEnvs();
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("voltar ao Piper com a chave em branco mantém a chave salva", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "studyflow-voz-settings-ia-"));
     await fs.mkdir(path.join(dir, "voices"), { recursive: true });

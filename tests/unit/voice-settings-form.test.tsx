@@ -171,6 +171,20 @@ describe("VoiceSettingsForm: motor IA", () => {
     expect(screen.getByLabelText("Gateway API key").getAttribute("placeholder")).toContain("sk-n…nova");
   });
 
+  it("depois de salvar, o formulário mostra a URL que ficou gravada", async () => {
+    vi.mocked(saveVoiceSettings).mockResolvedValue({ ok: true, data: { ...IA, engine: "piper" } });
+    render(<VoiceSettingsForm initial={IA} voices={voices} />);
+    const url = screen.getByLabelText("Gateway base URL");
+    await userEvent.clear(url);
+    await userEvent.type(url, "wss://outro.example.com/r");
+    await userEvent.click(screen.getByRole("radio", { name: "Piper (local)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(saveVoiceSettings).toHaveBeenCalledTimes(1));
+    await screen.findByText("Configuração salva.");
+    await userEvent.click(screen.getByRole("radio", { name: "IA (nuvem)" }));
+    expect(screen.getByLabelText("Gateway base URL")).toHaveValue(IA.aiBaseUrl);
+  });
+
   it("a ajuda do instruct aparece só para modelos que não aceitam o Comando", async () => {
     render(<VoiceSettingsForm initial={IA} voices={voices} />);
     const help = "Só funciona com modelos instruct, como qwen3-tts-instruct-flash-realtime.";

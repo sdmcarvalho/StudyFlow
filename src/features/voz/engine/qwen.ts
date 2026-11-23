@@ -14,6 +14,7 @@ export const MSG_QWEN_AUTH = "Chave de API recusada pela Alibaba.";
 export const MSG_QWEN_TIMEOUT = "A voz por IA não respondeu a tempo.";
 export const MSG_QWEN_DROPPED = "A conexão com a voz por IA caiu.";
 export const MSG_QWEN_CONNECT = "Não foi possível conectar à voz por IA.";
+export const MSG_QWEN_NO_AUDIO = "A voz por IA não devolveu áudio.";
 export const MSG_QWEN_BLOCKED = GATEWAY_BLOCKED_MESSAGE;
 
 /** Mensagem de recusa com o código do servidor, limpo (sem texto livre que possa ecoar dados). */
@@ -61,12 +62,21 @@ class Session {
       const info = (event.error ?? {}) as { code?: unknown };
       const code = typeof info.code === "string" ? info.code : "erro";
       this.fail(THROTTLE_CODE.test(code) ? new ThrottledError(code) : new VoiceError(qwenRefused(code)));
+    } else if (type === "response.done" && this.responseFailed(event)) {
+      const status = (event.response as { status: string }).status;
+      this.fail(new VoiceError(qwenRefused(status)));
     } else if (this.waiter && type === this.waiter.type) {
       const waiter = this.waiter;
       this.waiter = null;
       clearTimeout(waiter.timer);
       waiter.resolve();
     }
+  }
+
+  /** `response.done` com `response.status` diferente de "completed" (failed, cancelled, incomplete…). */
+  private responseFailed(event: Record<string, unknown>): boolean {
+    const status = (event.response as { status?: unknown } | undefined)?.status;
+    return typeof status === "string" && status !== "completed";
   }
 
   fail(error: Error): void {
@@ -223,6 +233,8 @@ export class QwenEngine implements SpeechEngine {
             const pcm: Buffer[] = [];
             for (const chunk of splitForSpeech(item.text)) pcm.push(...(await raceAbort(active.speak(chunk), signal)));
             if (signal.aborted) throw new VoiceCancelledError();
+            // Sem áudio, o MP3 sairia mudo e ficaria 24 h no cache: melhor avisar.
+            if (pcm.reduce((sum, b) => sum + b.length, 0) < 2) throw new VoiceError(MSG_QWEN_NO_AUDIO);
             onCell(item.n, pcmToWav(pcm, QWEN_SAMPLE_RATE, settings.volume));
             break;
           } catch (error) {
