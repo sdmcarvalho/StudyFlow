@@ -19,6 +19,7 @@ import {
   getCellMp3,
   getFullMp3,
   getJobStatus,
+  synthesizeCellMp3,
   synthesizeSample,
   type JobStatus,
 } from "@/features/voz/jobs";
@@ -733,5 +734,46 @@ describe("synthesizeSample", () => {
     }
     expect(await outcome).toMatchObject({ status: 503, message: "A voz está ocupada agora. Tente de novo em instantes." });
     gated.release();
+  });
+});
+
+describe("synthesizeCellMp3", () => {
+  const settings = { ...DEFAULT_VOICE_SETTINGS, voice: VOICE };
+
+  it("gera o MP3 da célula pelo motor e reaproveita o cache", async () => {
+    const mp3 = await synthesizeCellMp3(userA.id, "s1:c1", settings, "", "Texto da célula.");
+    expect(mp3.length).toBeGreaterThan(0);
+    expect(calls).toEqual([[{ n: 1, text: "Texto da célula." }]]);
+    const again = await synthesizeCellMp3(userA.id, "s1:c1", settings, "", "Texto da célula.");
+    expect(again.equals(mp3)).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("texto vazio: 400", async () => {
+    await expect(synthesizeCellMp3(userA.id, "s1:c1", settings, "", "  ")).rejects.toMatchObject({
+      status: 400,
+      message: "Esta célula não tem texto para narrar",
+    });
+  });
+
+  it("a mesma célula duas vezes ao mesmo tempo: a segunda recebe 409", async () => {
+    const gated = gatedEngine();
+    vi.mocked(getEngine).mockResolvedValueOnce(gated.engine);
+    const first = synthesizeCellMp3(userA.id, "s1:c1", settings, "", "Primeira.");
+    await expect(synthesizeCellMp3(userA.id, "s1:c1", settings, "", "Outra.")).rejects.toMatchObject({
+      status: 409,
+      message: "Essa célula já está sendo narrada.",
+    });
+    gated.release();
+    expect((await first).length).toBeGreaterThan(0);
+    // Terminada, a célula pode ser narrada de novo.
+    expect((await synthesizeCellMp3(userA.id, "s1:c1", settings, "", "Outra.")).length).toBeGreaterThan(0);
+  });
+
+  it("motor IA sem chave: 503", async () => {
+    await expect(synthesizeCellMp3(userA.id, "s1:c1", { ...settings, engine: "ia" }, "", "Oi.")).rejects.toMatchObject({
+      status: 503,
+      message: "Configure a chave da voz por IA.",
+    });
   });
 });

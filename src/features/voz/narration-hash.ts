@@ -3,9 +3,10 @@
 // formatação (negrito, título…) não desatualiza o áudio.
 import { toSpeakable } from "./speakable";
 
-const OFFSET = 0xcbf29ce484222325n;
-const PRIME = 0x100000001b3n;
-const MASK = 0xffffffffffffffffn;
+// BigInt("…") em vez de literais `123n`: o alvo do TypeScript do projeto é anterior ao ES2020.
+const OFFSET = BigInt("0xcbf29ce484222325");
+const PRIME = BigInt("0x100000001b3");
+const MASK = BigInt("0xffffffffffffffff");
 
 /** FNV-1a de 64 bits sobre o texto falado (UTF-8), em 16 dígitos hexadecimais. */
 export function speechHash(markdown: string): string {

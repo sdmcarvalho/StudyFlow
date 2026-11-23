@@ -65,6 +65,9 @@ export const MSG_BUSY = "Você já tem uma voz em andamento.";
 export const MSG_NOT_INSTALLED = "A voz não está instalada neste ambiente.";
 export const MSG_VOICE_MISSING = "A voz escolhida não está instalada. Escolha outra em Configuração.";
 export const MSG_AI_KEY_MISSING = "Configure a chave da voz por IA.";
+export const NARRATION_TIMEOUT_MS = 10 * 60 * 1000;
+export const MSG_NO_NARRATION_TEXT = "Esta célula não tem texto para narrar";
+const MSG_NARRATION_PENDING = "Essa célula já está sendo narrada.";
 export const SAMPLE_TEXT_MAX = 300;
 const MSG_SAMPLE_TEXT_LONG = `Use no máximo ${SAMPLE_TEXT_MAX} caracteres no teste.`;
 export const MSG_TOO_SLOW = "A geração demorou demais.";
@@ -122,6 +125,8 @@ type Store = {
   creating: Set<string>;
   /** Timers e AbortControllers das amostras, para o reset dos testes. */
   sampleCleanups: Set<() => void>;
+  /** Células (`<estudo>:<célula>`) sendo narradas. Opcional: o store pode vir de antes desta versão. */
+  narrations?: Set<string>;
 };
 
 const globalStore = globalThis as typeof globalThis & { __studyflowVozJobs?: Store };
@@ -134,6 +139,7 @@ function store(): Store {
     samples: new Set(),
     creating: new Set(),
     sampleCleanups: new Set(),
+    narrations: new Set(),
   };
   return globalStore.__studyflowVozJobs;
 }
@@ -532,14 +538,78 @@ export async function synthesizeSample(
   if (spoken.length > SAMPLE_TEXT_MAX) throw new SampleError(400, MSG_SAMPLE_TEXT_LONG);
   const resolved = await resolveEngine(settings, apiKey);
   if (!resolved.ok) throw new SampleError(503, resolved.message);
+  return synthesizeOne({
+    engine: resolved.engine,
+    settings,
+    text: spoken,
+    lock: store().samples,
+    lockKey: userId,
+    busyMessage: MSG_SAMPLE_PENDING,
+    timeoutMs: SAMPLE_TIMEOUT_MS,
+    logLabel: "Falha na geração da amostra de voz:",
+  });
+}
 
-  const key = cacheKey(settings, spoken);
+/**
+ * MP3 da narração de uma célula (texto falado já calculado por quem chama). `lockKey` (`<estudo>:<célula>`)
+ * impede narrar a mesma célula duas vezes ao mesmo tempo. Mesma fila e cache das tarefas, com o prazo
+ * `NARRATION_TIMEOUT_MS`. Lança `SampleError` (com status) ou `VoiceError`.
+ */
+export async function synthesizeCellMp3(
+  _userId: string,
+  lockKey: string,
+  settings: VoiceSettings,
+  apiKey: string,
+  text: string,
+): Promise<Buffer> {
+  const spoken = text.trim();
+  if (spoken === "" || !/[\p{L}\p{N}]/u.test(spoken)) throw new SampleError(400, MSG_NO_NARRATION_TEXT);
+  const cellLimit = maxCellChars();
+  if (spoken.length > cellLimit) {
+    throw new SampleError(
+      400,
+      `A célula tem ${groupThousands(spoken.length)} caracteres falados; o limite por célula é ` +
+        `${groupThousands(cellLimit)}. Divida a célula.`,
+    );
+  }
+  const resolved = await resolveEngine(settings, apiKey);
+  if (!resolved.ok) throw new SampleError(503, resolved.message);
+  const s = store();
+  s.narrations ??= new Set();
+  return synthesizeOne({
+    engine: resolved.engine,
+    settings,
+    text: spoken,
+    lock: s.narrations,
+    lockKey,
+    busyMessage: MSG_NARRATION_PENDING,
+    timeoutMs: NARRATION_TIMEOUT_MS,
+    logLabel: "Falha na narração da célula:",
+  });
+}
+
+type SynthesizeOneOptions = {
+  engine: SpeechEngine;
+  settings: VoiceSettings;
+  text: string;
+  /** Conjunto de quem está esperando ou gerando; `lockKey` nele → 409 com `busyMessage`. */
+  lock: Set<string>;
+  lockKey: string;
+  busyMessage: string;
+  timeoutMs: number;
+  logLabel: string;
+};
+
+/** Um texto → um MP3: cache, trava, fila do slot único e prazo. Base da amostra e da narração da célula. */
+async function synthesizeOne(options: SynthesizeOneOptions): Promise<Buffer> {
+  const { engine, settings, text, lock, lockKey, busyMessage, timeoutMs, logLabel } = options;
+  const key = cacheKey(settings, text);
   const hit = await cacheGet(key);
   if (hit) return hit;
 
   const s = store();
-  if (s.samples.has(userId)) throw new SampleError(409, MSG_SAMPLE_PENDING);
-  s.samples.add(userId);
+  if (lock.has(lockKey)) throw new SampleError(409, busyMessage);
+  lock.add(lockKey);
 
   const controller = new AbortController();
   return new Promise<Buffer>((resolve, reject) => {
@@ -549,7 +619,7 @@ export async function synthesizeSample(
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
-      s.samples.delete(userId);
+      lock.delete(lockKey);
       s.sampleCleanups.delete(cleanup);
       fn();
     };
@@ -563,7 +633,7 @@ export async function synthesizeSample(
         try {
           await raceAbort(
             (async () => {
-              await resolved.engine.synthesize([{ n: 1, text: spoken }], settings, controller.signal, (_n, wav) => {
+              await engine.synthesize([{ n: 1, text }], settings, controller.signal, (_n, wav) => {
                 pending = pending.then(async () => {
                   out.mp3 = await encodeMp3(wav, { transfer: true });
                 });
@@ -577,7 +647,7 @@ export async function synthesizeSample(
           await cachePut(key, mp3);
           settle(() => resolve(mp3));
         } catch (error) {
-          if (!controller.signal.aborted) console.error("Falha na geração da amostra de voz:", error);
+          if (!controller.signal.aborted) console.error(logLabel, error);
           settle(() => reject(error instanceof VoiceError ? error : new VoiceError(MSG_VOICE_FAILED)));
         }
       },
@@ -587,7 +657,7 @@ export async function synthesizeSample(
       controller.abort();
       settle(() => reject(new SampleError(503, MSG_SAMPLE_BUSY)));
     };
-    const deadline = timer(SAMPLE_TIMEOUT_MS, () => {
+    const deadline = timer(timeoutMs, () => {
       dequeue(entry);
       controller.abort();
       settle(() => reject(new SampleError(started ? 504 : 503, started ? MSG_TOO_SLOW : MSG_SAMPLE_BUSY)));
@@ -614,6 +684,7 @@ export function _resetJobsForTests(): void {
   s.queue.length = 0;
   s.running = null;
   s.samples.clear();
+  s.narrations?.clear();
   s.creating.clear();
   s.sampleCleanups.clear();
 }
