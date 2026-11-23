@@ -149,3 +149,10 @@ describe("cacheKey com o motor IA", () => {
     expect(cacheKey({ ...base, aiVoice: "Ethan" }, "Olá")).toBe(cacheKey(base, "Olá"));
   });
 });
+
+describe("cacheKey no protocolo /inference", () => {
+  it("o comando conta mesmo com modelo que não é instruct", () => {
+    const inf: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS, engine: "ia", aiBaseUrl: "wss://ws-abc.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference", aiModel: "qwen-audio-3.1-tts-flash" };
+    expect(cacheKey({ ...inf, aiInstructions: "devagar" }, "Olá")).not.toBe(cacheKey(inf, "Olá"));
+  });
+});

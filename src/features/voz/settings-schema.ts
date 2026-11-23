@@ -61,16 +61,62 @@ export const AI_LANGUAGES: { value: string; label: string }[] = [
   { value: "Auto", label: "Automático" },
 ];
 
-export const AI_MODELS = ["qwen3-tts-flash-realtime", "qwen3-tts-instruct-flash-realtime"];
+/** Sugestões de modelo. Os do protocolo /realtime terminam em "-realtime"; os qwen-audio usam o /inference. */
+export const AI_MODELS = [
+  "qwen3-tts-flash-realtime",
+  "qwen3-tts-instruct-flash-realtime",
+  "qwen-audio-3.1-tts-flash",
+  "qwen-audio-3.0-tts-plus",
+];
 
+/** Sugestões de voz. As do qwen-audio-3.1 com português vêm primeiro (aurora_pt_br é português do Brasil). */
 export const AI_VOICES = [
+  "qwen-audio-3.1-tts-flash-aurora_pt_br",
+  "qwen-audio-3.1-tts-flash-farol_pt",
+  "longanlingxin_v3.1",
+  "longanhuan_v3.1",
+  "longanfengyue_v3.1",
   "Cherry", "Serena", "Ethan", "Chelsie", "Momo", "Vivian", "Moon", "Maia", "Kai", "Bella",
   "Jennifer", "Ryan", "Katerina", "Aiden", "Mia", "Andre", "Emilien", "Elias", "Neil",
 ];
 
-/** Só os modelos "instruct" aceitam o Comando (`instructions`). */
+/** `language_hints` do protocolo /inference para o Idioma escolhido (Automático: sem dica). */
+const LANGUAGE_HINTS: Record<string, string> = {
+  Portuguese: "pt",
+  English: "en",
+  Spanish: "es",
+  French: "fr",
+  German: "de",
+  Italian: "it",
+  Russian: "ru",
+  Japanese: "ja",
+  Korean: "ko",
+  Chinese: "zh",
+};
+
+export function aiLanguageHint(language: string): string | null {
+  return LANGUAGE_HINTS[language] ?? null;
+}
+
+/** No /realtime, só os modelos "instruct" aceitam o Comando (`instructions`). */
 export function supportsInstructions(model: string): boolean {
   return model.includes("instruct");
+}
+
+export type AiProtocol = "realtime" | "inference";
+
+/** Protocolo pela URL: caminho terminado em "/inference" (Qwen-Audio-TTS, CosyVoice) ou o /realtime (Qwen3-TTS). */
+export function aiProtocol(url: string): AiProtocol {
+  try {
+    return new URL(url).pathname.replace(/\/+$/, "").endsWith("/inference") ? "inference" : "realtime";
+  } catch {
+    return "realtime";
+  }
+}
+
+/** O Comando é enviado: no /inference (campo `instruction`) e nos modelos instruct do /realtime. */
+export function usesInstructions(settings: Pick<VoiceSettings, "aiBaseUrl" | "aiModel">): boolean {
+  return aiProtocol(settings.aiBaseUrl) === "inference" || supportsInstructions(settings.aiModel);
 }
 
 export const MSG_VOICE_REQUIRED = "Escolha uma voz.";
@@ -87,7 +133,7 @@ const MSG_AI_LANGUAGE = "Escolha um idioma da lista.";
 const MSG_AI_INSTRUCTIONS = `Use no máximo ${AI_INSTRUCTIONS_MAX} caracteres.`;
 
 const AI_MODEL_PATTERN = /^[A-Za-z0-9._-]{1,80}$/;
-const AI_VOICE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const AI_VOICE_PATTERN = /^[A-Za-z0-9._-]{1,80}$/;
 
 export type ParseVoiceSettingsResult =
   | { ok: true; data: VoiceSettingsInput }

@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { vozDir } from "@/features/voz/engine/catalog";
-import { supportsInstructions, type VoiceSettings } from "@/features/voz/settings-schema";
+import { usesInstructions, type VoiceSettings } from "@/features/voz/settings-schema";
 
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const CACHE_MAX_BYTES = 500 * 1024 * 1024;
@@ -19,13 +19,13 @@ export function cacheDir(): string {
 }
 
 /** sha256 do motor, do que muda o som (voz, velocidade, volume; na IA também URL, modelo, idioma e o comando
- *  dos modelos instruct) e do texto falado. A chave da API nunca entra. O JSON da lista separa os campos sem
+ *  quando ele é enviado) e do texto falado. A chave da API nunca entra. O JSON da lista separa os campos sem
  *  ambiguidade. */
 export function cacheKey(settings: VoiceSettings, text: string): string {
   const s = settings;
   const fields =
     s.engine === "ia"
-      ? ["ia", s.aiBaseUrl, s.aiModel, s.aiLanguage, s.aiVoice, supportsInstructions(s.aiModel) ? s.aiInstructions : ""]
+      ? ["ia", s.aiBaseUrl, s.aiModel, s.aiLanguage, s.aiVoice, usesInstructions(s) ? s.aiInstructions : ""]
       : ["piper", s.voice];
   const payload = JSON.stringify([...fields, s.speed, s.volume, text]);
   return createHash("sha256").update(payload, "utf8").digest("hex");

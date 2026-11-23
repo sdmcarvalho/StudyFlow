@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
@@ -15,6 +16,22 @@ beforeAll(async () => {
   server = http.createServer((_req, res) => res.end());
   server.on("upgrade", (req, socket) => {
     seenAuth = req.headers.authorization;
+    if (req.url?.startsWith("/ok")) {
+      // Handshake de verdade (RFC 6455) e dois quadros do servidor: um de texto (JSON) e um binário.
+      const accept = createHash("sha1")
+        .update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+      socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+          `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      );
+      const text = Buffer.from(JSON.stringify({ header: { event: "task-started" } }));
+      socket.write(Buffer.concat([Buffer.from([0x81, text.length]), text]));
+      socket.write(Buffer.from([0x82, 4, 1, 0, 2, 0]));
+      // O próximo quadro do cliente é o de fechamento: encerra a conexão para o servidor poder fechar.
+      socket.on("data", () => socket.destroy());
+      return;
+    }
     if (body) {
       const gz = gzipSync(Buffer.from(body));
       socket.write(
@@ -73,6 +90,25 @@ describe("undiciSocketFactory", () => {
       "Endereço do gateway não permitido.",
     );
     expect(seenAuth).toBeUndefined();
+  });
+});
+
+describe("undiciSocketFactory: quadros do servidor", () => {
+  it("entrega o JSON em onEvent e o quadro binário em onBinary", async () => {
+    process.env.STUDYFLOW_AI_ALLOW_PRIVATE = "1";
+    const events: Record<string, unknown>[] = [];
+    const binaries: Buffer[] = [];
+    const socket = await undiciSocketFactory(`ws://127.0.0.1:${port}/ok`, "sk-teste-invalida");
+    await new Promise<void>((resolve) => {
+      socket.onEvent = (event) => events.push(event);
+      socket.onBinary = (data) => {
+        binaries.push(data);
+        resolve();
+      };
+    });
+    socket.close();
+    expect(events).toEqual([{ header: { event: "task-started" } }]);
+    expect(binaries.map((b) => Array.from(b))).toEqual([[1, 0, 2, 0]]);
   });
 });
 

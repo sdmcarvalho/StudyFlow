@@ -25,6 +25,7 @@ class FakeConn implements QwenSocket {
   closed = false;
   commits = 0;
   onEvent: (e: Record<string, unknown>) => void = () => {};
+  onBinary: (data: Buffer) => void = () => {};
   onClose: (info: { code: number; reason: string }) => void = () => {};
   constructor(private onCommit?: (conn: FakeConn, commit: number) => boolean | void) {}
   emit(event: Record<string, unknown>) {

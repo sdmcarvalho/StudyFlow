@@ -9,6 +9,7 @@ import { defaultPiperCommand, PiperEngine, venvPython, type PiperCommand } from 
 import { VoiceCancelledError, VoiceError, type SpeechItem } from "@/features/voz/engine/types";
 import { DEFAULT_VOICE_SETTINGS, type VoiceSettings } from "@/features/voz/settings-schema";
 import { QwenEngine } from "@/features/voz/engine/qwen";
+import { QwenInferenceEngine } from "@/features/voz/engine/qwen-inference";
 import { parseWav } from "@/features/voz/wav";
 
 const VOICE = "pt_BR-faber-medium";
@@ -470,6 +471,11 @@ describe("getEngine com o motor IA", () => {
   it("IA sem chave: null; com chave: QwenEngine (sem precisar do Piper)", async () => {
     expect(await getEngine(ia, "")).toBeNull();
     expect(await getEngine(ia, "sk-teste-invalida")).toBeInstanceOf(QwenEngine);
+  });
+
+  it("URL terminada em /inference usa o motor do protocolo /inference", async () => {
+    const inf = { ...ia, aiBaseUrl: "wss://ws-abc.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference" };
+    expect(await getEngine(inf, "sk-teste-invalida")).toBeInstanceOf(QwenInferenceEngine);
   });
 
   it("o motor falso continua mandando nos testes", async () => {

@@ -195,6 +195,11 @@ describe("VoiceSettingsForm: motor IA", () => {
     expect(screen.queryByText(help)).toBeNull();
   });
 
+  it("com URL /inference, a ajuda do instruct some", () => {
+    render(<VoiceSettingsForm initial={{ ...IA, aiBaseUrl: "wss://ws-abc.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference", aiModel: "qwen-audio-3.1-tts-flash" }} voices={voices} />);
+    expect(screen.queryByText("Só funciona com modelos instruct, como qwen3-tts-instruct-flash-realtime.")).toBeNull();
+  });
+
   it("erros dos campos da IA aparecem junto deles", async () => {
     vi.mocked(saveVoiceSettings).mockResolvedValue({ ok: false, fieldErrors: { aiApiKey: "Informe a chave da API." } });
     render(<VoiceSettingsForm initial={{ ...IA, aiHasKey: false, aiApiKeyMasked: "" }} voices={voices} />);

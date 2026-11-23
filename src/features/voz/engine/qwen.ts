@@ -4,6 +4,7 @@
 // para cada pedaço de texto (até 600 caracteres), `input_text_buffer.append` + `commit`, e os
 // `response.audio.delta` (PCM 24 kHz em Base64) são juntados até `response.done`. Cada célula vira um WAV.
 // A chave chega pelo construtor: ela nunca entra em `VoiceSettings`, que circula pelas tarefas e pelo cache.
+import { randomUUID } from "node:crypto";
 import { BlockedDestinationError, GATEWAY_BLOCKED_MESSAGE } from "@/features/ai/url-policy";
 import { supportsInstructions, type VoiceSettings } from "@/features/voz/settings-schema";
 import { pcmToWav, QWEN_SAMPLE_RATE, splitForSpeech } from "./qwen-audio";
@@ -35,12 +36,12 @@ export function qwenRefused(code: string): string {
   return `A Alibaba recusou o pedido (${clean}).`;
 }
 
-const DEFAULT_CHUNK_TIMEOUT_MS = 60_000;
-const DEFAULT_RETRY_DELAY_MS = 2_000;
-const THROTTLE_CODE = /throttl|ratelimit/i;
+export const DEFAULT_CHUNK_TIMEOUT_MS = 60_000;
+export const DEFAULT_RETRY_DELAY_MS = 2_000;
+export const THROTTLE_CODE = /throttl|ratelimit/i;
 
 /** Limite de pedidos: o motor tenta a célula de novo uma vez. */
-class ThrottledError extends VoiceError {
+export class ThrottledError extends VoiceError {
   constructor(code: string) {
     super(qwenRefused(code));
     this.name = "ThrottledError";
@@ -63,6 +64,7 @@ class Session {
     private readonly timeoutMs: number,
   ) {
     socket.onEvent = (event) => this.handle(event);
+    socket.onBinary = () => this.record("(quadro binário)");
     socket.onClose = ({ code, reason }) => {
       if (this.closedByUs) return;
       console.error("Voz por IA: conexão fechada pelo servidor.", { code, reason, eventos: [...this.seen] });
@@ -72,10 +74,7 @@ class Session {
 
   private handle(event: Record<string, unknown>): void {
     const type = event.type;
-    if (type !== "response.audio.delta") {
-      this.seen.push(String(type));
-      if (this.seen.length > 20) this.seen.shift();
-    }
+    if (type !== "response.audio.delta") this.record(String(type));
     if (type === "response.audio.delta" && typeof event.delta === "string") {
       this.audio.push(Buffer.from(event.delta, "base64"));
     } else if (type === "error") {
@@ -98,6 +97,16 @@ class Session {
   private responseFailed(event: Record<string, unknown>): boolean {
     const status = (event.response as { status?: unknown } | undefined)?.status;
     return typeof status === "string" && status !== "completed";
+  }
+
+  private record(type: string): void {
+    this.seen.push(type);
+    if (this.seen.length > 20) this.seen.shift();
+  }
+
+  /** Eventos do protocolo /realtime levam um `event_id` próprio. */
+  private emit(event: Record<string, unknown>): void {
+    this.socket.send({ event_id: randomUUID(), ...event });
   }
 
   fail(error: Error): void {
@@ -128,7 +137,7 @@ class Session {
     };
     if (supportsInstructions(settings.aiModel) && settings.aiInstructions) session.instructions = settings.aiInstructions;
     const done = this.waitFor("session.updated");
-    this.socket.send({ type: "session.update", session });
+    this.emit({ type: "session.update", session });
     await done;
   }
 
@@ -136,8 +145,8 @@ class Session {
   async speak(text: string): Promise<Buffer[]> {
     this.audio = [];
     const done = this.waitFor("response.done");
-    this.socket.send({ type: "input_text_buffer.append", text });
-    this.socket.send({ type: "input_text_buffer.commit" });
+    this.emit({ type: "input_text_buffer.append", text });
+    this.emit({ type: "input_text_buffer.commit" });
     await done;
     const audio = this.audio;
     this.audio = [];
@@ -146,7 +155,7 @@ class Session {
 
   finish(): void {
     try {
-      this.socket.send({ type: "session.finish" });
+      this.emit({ type: "session.finish" });
     } catch {
       // o fechamento abaixo resolve
     }
@@ -161,7 +170,7 @@ class Session {
 }
 
 /** Corre `promise` contra o cancelamento: abortar rejeita na hora com `VoiceCancelledError`. */
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+export function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(new VoiceCancelledError());
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(new VoiceCancelledError());
@@ -179,8 +188,28 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function delay(ms: number): Promise<void> {
+export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Abre o socket e traduz as falhas do handshake em `VoiceError` com mensagem pt-BR (sem a chave). */
+export async function connectQwen(
+  factory: QwenSocketFactory,
+  url: string,
+  apiKey: string,
+  signal: AbortSignal,
+): Promise<QwenSocket> {
+  try {
+    return await raceAbort(factory(url, apiKey), signal);
+  } catch (error) {
+    if (error instanceof VoiceError) throw error;
+    if (error instanceof BlockedDestinationError) throw new VoiceError(MSG_QWEN_BLOCKED);
+    if (error instanceof QwenConnectError) {
+      if (error.kind === "auth") throw new VoiceError(qwenAuthMessage(error.code));
+      if (error.kind === "throttle") throw new ThrottledError("429");
+    }
+    throw new VoiceError(MSG_QWEN_CONNECT);
+  }
 }
 
 export type QwenEngineOptions = {
@@ -206,18 +235,7 @@ export class QwenEngine implements SpeechEngine {
   private async open(settings: VoiceSettings, signal: AbortSignal): Promise<Session> {
     const separator = settings.aiBaseUrl.includes("?") ? "&" : "?";
     const url = `${settings.aiBaseUrl}${separator}model=${encodeURIComponent(settings.aiModel)}`;
-    let socket: QwenSocket;
-    try {
-      socket = await raceAbort(this.socketFactory(url, this.apiKey), signal);
-    } catch (error) {
-      if (error instanceof VoiceError) throw error;
-      if (error instanceof BlockedDestinationError) throw new VoiceError(MSG_QWEN_BLOCKED);
-      if (error instanceof QwenConnectError) {
-        if (error.kind === "auth") throw new VoiceError(qwenAuthMessage(error.code));
-        if (error.kind === "throttle") throw new ThrottledError("429");
-      }
-      throw new VoiceError(MSG_QWEN_CONNECT);
-    }
+    const socket = await connectQwen(this.socketFactory, url, this.apiKey, signal);
     const session = new Session(socket, this.chunkTimeoutMs);
     if (signal.aborted) {
       session.close();

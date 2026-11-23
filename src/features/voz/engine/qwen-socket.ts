@@ -6,7 +6,6 @@
 //
 // O undici não conta o status HTTP quando o handshake é recusado (só fecha com 1006). Por isso cada conexão
 // passa por um interceptor que anota o status da resposta: 401/403 → chave recusada, 429 → limite de pedidos.
-import { randomUUID } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { Agent, WebSocket, type Dispatcher } from "undici";
 import { agentOptions, BlockedDestinationError, checkGatewayUrlSyntax } from "@/features/ai/url-policy";
@@ -27,11 +26,14 @@ export class QwenConnectError extends Error {
   }
 }
 
-/** Socket já aberto. Quem usa troca `onEvent` e `onClose`; `send` acrescenta o `event_id`. */
+/** Socket já aberto. Quem usa troca `onEvent`, `onBinary` e `onClose`; `send` manda o JSON como veio. */
 export type QwenSocket = {
   send(event: Record<string, unknown>): void;
   close(): void;
+  /** Quadro de texto (JSON) do servidor. */
   onEvent: (event: Record<string, unknown>) => void;
+  /** Quadro binário: no protocolo /inference, é o áudio. */
+  onBinary: (data: Buffer) => void;
   onClose: (info: { code: number; reason: string }) => void;
 };
 
@@ -130,9 +132,11 @@ export const undiciSocketFactory: QwenSocketFactory = (url, apiKey) => {
       headers: { Authorization: `Bearer ${apiKey}` },
       dispatcher: dispatcherFor(box),
     });
+    // Quadros binários (o áudio do protocolo /inference) chegam como ArrayBuffer, sem passar por Blob.
+    ws.binaryType = "arraybuffer";
     const socket: QwenSocket = {
       send(event) {
-        ws.send(JSON.stringify({ event_id: randomUUID(), ...event }));
+        ws.send(JSON.stringify(event));
       },
       close() {
         try {
@@ -142,6 +146,7 @@ export const undiciSocketFactory: QwenSocketFactory = (url, apiKey) => {
         }
       },
       onEvent: () => {},
+      onBinary: () => {},
       onClose: () => {},
     };
     ws.addEventListener("open", () => {
@@ -150,8 +155,7 @@ export const undiciSocketFactory: QwenSocketFactory = (url, apiKey) => {
     });
     ws.addEventListener("message", (message) => {
       if (typeof message.data !== "string") {
-        // Os eventos da API são texto (JSON). Um quadro binário fica registrado para o diagnóstico.
-        socket.onEvent({ type: "(quadro binário)" });
+        if (message.data instanceof ArrayBuffer) socket.onBinary(Buffer.from(message.data));
         return;
       }
       let event: unknown;

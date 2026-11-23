@@ -11,6 +11,8 @@ import { revalidatePath } from "next/cache";
 import { saveVoiceSettings } from "@/features/voz/actions";
 import { getVoiceSettings, getVoiceSettingsWithKey } from "@/features/voz/queries";
 import {
+  aiProtocol,
+  usesInstructions,
   DEFAULT_VOICE_SETTINGS,
   parseVoiceSettings,
   voiceLanguageLabel,
@@ -322,5 +324,27 @@ describe("saveVoiceSettings com o motor IA", () => {
       vi.unstubAllEnvs();
       await fs.rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("protocolo /inference", () => {
+  it("aiProtocol escolhe pelo fim do caminho da URL", () => {
+    expect(aiProtocol("wss://ws-abc.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference")).toBe("inference");
+    expect(aiProtocol("wss://ws-abc.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference/")).toBe("inference");
+    expect(aiProtocol("wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime")).toBe("realtime");
+    expect(aiProtocol("não é url")).toBe("realtime");
+  });
+
+  it("aceita vozes com ponto, como as do qwen-audio-3.1", () => {
+    for (const aiVoice of ["qwen-audio-3.1-tts-flash-aurora_pt_br", "longanlingxin_v3.1"]) {
+      expect(parseVoiceSettings({ ...IA, aiBaseUrl: "wss://ws-abc.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference", aiVoice }).ok).toBe(true);
+    }
+    expect(parseVoiceSettings({ ...IA, aiVoice: "a/b" }).ok).toBe(false);
+  });
+
+  it("o Comando vale no /inference com qualquer modelo e no /realtime só nos instruct", () => {
+    expect(usesInstructions({ ...IA, aiBaseUrl: "wss://ws-abc.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference", aiModel: "qwen-audio-3.1-tts-flash" })).toBe(true);
+    expect(usesInstructions({ ...IA, aiModel: "qwen3-tts-flash-realtime" })).toBe(false);
+    expect(usesInstructions({ ...IA, aiModel: "qwen3-tts-instruct-flash-realtime" })).toBe(true);
   });
 });

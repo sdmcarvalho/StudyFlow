@@ -110,7 +110,12 @@ Com **Motor: IA (nuvem)**, o áudio das células vem do **Qwen3-TTS** da Alibaba
 - **Velocidade** vai para a API (`speech_rate`). O **Volume** é aplicado no próprio app, como no Piper.
 - **Custo**: a Alibaba cobra por caractere (veja a página de preços do Model Studio). O cache de 24 h evita pagar duas vezes pelo mesmo texto com a mesma configuração.
 - Células longas são divididas em pedaços de até 600 caracteres, em fim de frase. Se a API recusar por excesso de pedidos, o app tenta mais uma vez depois de 2 s.
-- **Servidor (VPS)**: precisa de saída para `dashscope-intl.aliyuncs.com:443`. A URL passa pela mesma política anti-SSRF do gateway de IA: só endereços públicos, `wss://`.
+- **Dois protocolos, escolhidos pela URL**:
+  - termina em `/realtime`: Qwen3-TTS em tempo real (`qwen3-tts-flash-realtime`, `qwen3-tts-instruct-flash-realtime`);
+  - termina em `/inference`: Qwen-Audio-TTS e CosyVoice (o `SpeechSynthesizer` do SDK `tts_v2`), por exemplo `qwen-audio-3.1-tts-flash` e `qwen-audio-3.0-tts-plus`. Nele, o **Comando** vai como `instruction` com qualquer modelo, e o Idioma vira `language_hints` (Português → `pt`).
+- **URL do espaço de trabalho**: as contas novas usam um endereço próprio, que aparece no exemplo de código do console. O formato é `wss://<id-do-workspace>.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference`, e a chave desse espaço só vale nesse endereço. Com ela, `dashscope-intl` responde `InvalidApiKey`.
+- **Português do Brasil no /inference**: o `qwen-audio-3.0-tts-plus` só tem vozes em chinês e inglês. Para português, use o `qwen-audio-3.1-tts-flash` com a voz `qwen-audio-3.1-tts-flash-aurora_pt_br` (português do Brasil) ou `qwen-audio-3.1-tts-flash-farol_pt`, ou ainda uma voz multilíngue `_v3.1` (por exemplo `longanlingxin_v3.1`) com o Idioma Português. A voz precisa ser do mesmo modelo.
+- **Servidor (VPS)**: precisa de saída para `dashscope-intl.aliyuncs.com:443`, ou para o endereço do espaço de trabalho. A URL passa pela mesma política anti-SSRF do gateway de IA: só endereços públicos, `wss://`.
 
 ### Licenças e atribuição
 

@@ -14,7 +14,7 @@ import {
   parseVoiceSettings,
   SPEED_MAX,
   SPEED_MIN,
-  supportsInstructions,
+  usesInstructions,
   voiceLanguageLabel,
   VOLUME_MAX,
   VOLUME_MIN,
@@ -226,7 +226,7 @@ export function VoiceSettingsForm({ initial, voices }: { initial: VoiceSettingsP
                 disabled={disabled}
                 {...describe("voice-ai-instructions", errors.aiInstructions)}
               />
-              {supportsInstructions(aiModel) ? null : <span className={styles.help}>{INSTRUCT_HELP}</span>}
+              {usesInstructions({ aiBaseUrl, aiModel }) ? null : <span className={styles.help}>{INSTRUCT_HELP}</span>}
             </Field>
           </>
         ) : (
