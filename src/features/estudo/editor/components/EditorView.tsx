@@ -439,6 +439,7 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
           registerTextarea={registerTextarea}
           onFocusCell={setFocusedId}
           onImageError={handleImageError}
+          onAudioError={handleImageError}
           onTogglePin={togglePin}
           onNavigatePinned={navigatePinned}
         />

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -435,17 +435,25 @@ describe("Cell — link vindo do calendário", () => {
 describe("Cell — narração (ouvir e baixar)", () => {
   class FakeAudio {
     static instances: FakeAudio[] = [];
-    listeners: Record<string, () => void> = {};
+    static playResult: () => Promise<void> = () => Promise.resolve();
+    listeners: Record<string, (() => void)[]> = {};
     addEventListener = (name: string, fn: () => void) => {
-      this.listeners[name] = fn;
+      (this.listeners[name] ??= []).push(fn);
     };
+    emit(name: string) {
+      for (const fn of this.listeners[name] ?? []) fn();
+    }
     paused = true;
     play = vi.fn(() => {
-      this.paused = false;
-      return Promise.resolve();
+      const result = FakeAudio.playResult();
+      return result.then(() => {
+        this.paused = false;
+        this.emit("play");
+      });
     });
     pause = vi.fn(() => {
       this.paused = true;
+      this.emit("pause");
     });
     constructor(public src: string) {
       FakeAudio.instances.push(this);
@@ -461,6 +469,7 @@ describe("Cell — narração (ouvir e baixar)", () => {
 
   beforeEach(() => {
     FakeAudio.instances = [];
+    FakeAudio.playResult = () => Promise.resolve();
     vi.stubGlobal("Audio", FakeAudio);
     return () => vi.unstubAllGlobals();
   });
@@ -512,6 +521,37 @@ describe("Cell — narração (ouvir e baixar)", () => {
     await userEvent.click(second);
     expect(FakeAudio.instances[0].pause).toHaveBeenCalled();
     expect(FakeAudio.instances[1].play).toHaveBeenCalled();
+  });
+
+  it("pausa vinda de fora (tecla de mídia) e o fim do áudio voltam o ícone para Ouvir", async () => {
+    setup({ cell: { id: "c1", texto: "Oi" }, audio: AUDIO });
+    await userEvent.click(screen.getByRole("button", { name: "Ouvir narração" }));
+    await screen.findByRole("button", { name: "Pausar narração" });
+    act(() => FakeAudio.instances[0].emit("pause"));
+    expect(screen.getByRole("button", { name: "Ouvir narração" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ouvir narração" }));
+    await screen.findByRole("button", { name: "Pausar narração" });
+    act(() => FakeAudio.instances[0].emit("ended"));
+    expect(screen.getByRole("button", { name: "Ouvir narração" })).toBeInTheDocument();
+  });
+
+  it("tocar falha (arquivo sumiu): avisa e o ícone fica em Ouvir", async () => {
+    FakeAudio.playResult = () => Promise.reject(new Error("404"));
+    const onAudioError = vi.fn();
+    setup({ cell: { id: "c1", texto: "Oi" }, audio: AUDIO, onAudioError });
+    await userEvent.click(screen.getByRole("button", { name: "Ouvir narração" }));
+    await waitFor(() => expect(onAudioError).toHaveBeenCalledWith("Não foi possível tocar a narração. Narre de novo."));
+    expect(screen.getByRole("button", { name: "Ouvir narração" })).toBeInTheDocument();
+  });
+
+  it("erro durante a reprodução também avisa", async () => {
+    const onAudioError = vi.fn();
+    setup({ cell: { id: "c1", texto: "Oi" }, audio: AUDIO, onAudioError });
+    await userEvent.click(screen.getByRole("button", { name: "Ouvir narração" }));
+    await screen.findByRole("button", { name: "Pausar narração" });
+    act(() => FakeAudio.instances[0].emit("error"));
+    expect(onAudioError).toHaveBeenCalledWith("Não foi possível tocar a narração. Narre de novo.");
+    expect(screen.getByRole("button", { name: "Ouvir narração" })).toBeInTheDocument();
   });
 
   it("desatualizado: os dois ganham a dica", () => {

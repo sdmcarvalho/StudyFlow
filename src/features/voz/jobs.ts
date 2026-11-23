@@ -68,6 +68,7 @@ export const MSG_AI_KEY_MISSING = "Configure a chave da voz por IA.";
 export const NARRATION_TIMEOUT_MS = 10 * 60 * 1000;
 export const MSG_NO_NARRATION_TEXT = "Esta célula não tem texto para narrar";
 const MSG_NARRATION_PENDING = "Essa célula já está sendo narrada.";
+const MSG_NARRATION_USER_BUSY = "Você já tem uma narração em andamento.";
 export const SAMPLE_TEXT_MAX = 300;
 const MSG_SAMPLE_TEXT_LONG = `Use no máximo ${SAMPLE_TEXT_MAX} caracteres no teste.`;
 export const MSG_TOO_SLOW = "A geração demorou demais.";
@@ -127,6 +128,8 @@ type Store = {
   sampleCleanups: Set<() => void>;
   /** Células (`<estudo>:<célula>`) sendo narradas. Opcional: o store pode vir de antes desta versão. */
   narrations?: Set<string>;
+  /** Usuários com uma narração esperando ou gerando (uma por vez, para não ocupar a fila dos outros). */
+  narrationUsers?: Set<string>;
 };
 
 const globalStore = globalThis as typeof globalThis & { __studyflowVozJobs?: Store };
@@ -140,6 +143,7 @@ function store(): Store {
     creating: new Set(),
     sampleCleanups: new Set(),
     narrations: new Set(),
+    narrationUsers: new Set(),
   };
   return globalStore.__studyflowVozJobs;
 }
@@ -542,9 +546,7 @@ export async function synthesizeSample(
     engine: resolved.engine,
     settings,
     text: spoken,
-    lock: store().samples,
-    lockKey: userId,
-    busyMessage: MSG_SAMPLE_PENDING,
+    locks: [{ set: store().samples, key: userId, message: MSG_SAMPLE_PENDING }],
     timeoutMs: SAMPLE_TIMEOUT_MS,
     logLabel: "Falha na geração da amostra de voz:",
   });
@@ -556,7 +558,7 @@ export async function synthesizeSample(
  * `NARRATION_TIMEOUT_MS`. Lança `SampleError` (com status) ou `VoiceError`.
  */
 export async function synthesizeCellMp3(
-  _userId: string,
+  userId: string,
   lockKey: string,
   settings: VoiceSettings,
   apiKey: string,
@@ -576,13 +578,15 @@ export async function synthesizeCellMp3(
   if (!resolved.ok) throw new SampleError(503, resolved.message);
   const s = store();
   s.narrations ??= new Set();
+  s.narrationUsers ??= new Set();
   return synthesizeOne({
     engine: resolved.engine,
     settings,
     text: spoken,
-    lock: s.narrations,
-    lockKey,
-    busyMessage: MSG_NARRATION_PENDING,
+    locks: [
+      { set: s.narrations, key: lockKey, message: MSG_NARRATION_PENDING },
+      { set: s.narrationUsers, key: userId, message: MSG_NARRATION_USER_BUSY },
+    ],
     timeoutMs: NARRATION_TIMEOUT_MS,
     logLabel: "Falha na narração da célula:",
   });
@@ -592,24 +596,23 @@ type SynthesizeOneOptions = {
   engine: SpeechEngine;
   settings: VoiceSettings;
   text: string;
-  /** Conjunto de quem está esperando ou gerando; `lockKey` nele → 409 com `busyMessage`. */
-  lock: Set<string>;
-  lockKey: string;
-  busyMessage: string;
+  /** Travas de quem está esperando ou gerando: a chave já presente em qualquer uma → 409 com a mensagem dela. */
+  locks: { set: Set<string>; key: string; message: string }[];
   timeoutMs: number;
   logLabel: string;
 };
 
 /** Um texto → um MP3: cache, trava, fila do slot único e prazo. Base da amostra e da narração da célula. */
 async function synthesizeOne(options: SynthesizeOneOptions): Promise<Buffer> {
-  const { engine, settings, text, lock, lockKey, busyMessage, timeoutMs, logLabel } = options;
+  const { engine, settings, text, locks, timeoutMs, logLabel } = options;
   const key = cacheKey(settings, text);
   const hit = await cacheGet(key);
   if (hit) return hit;
 
   const s = store();
-  if (lock.has(lockKey)) throw new SampleError(409, busyMessage);
-  lock.add(lockKey);
+  const busy = locks.find((lock) => lock.set.has(lock.key));
+  if (busy) throw new SampleError(409, busy.message);
+  for (const lock of locks) lock.set.add(lock.key);
 
   const controller = new AbortController();
   return new Promise<Buffer>((resolve, reject) => {
@@ -619,7 +622,7 @@ async function synthesizeOne(options: SynthesizeOneOptions): Promise<Buffer> {
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
-      lock.delete(lockKey);
+      for (const lock of locks) lock.set.delete(lock.key);
       s.sampleCleanups.delete(cleanup);
       fn();
     };
@@ -685,6 +688,7 @@ export function _resetJobsForTests(): void {
   s.running = null;
   s.samples.clear();
   s.narrations?.clear();
+  s.narrationUsers?.clear();
   s.creating.clear();
   s.sampleCleanups.clear();
 }

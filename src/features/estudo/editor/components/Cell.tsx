@@ -39,10 +39,19 @@ const MSG_AUDIO_STALE = "O texto mudou depois da narração. Narre de novo para 
 /** Evento do documento disparado quando uma célula começa a tocar: as outras pausam. */
 const NARRATION_PLAY_EVENT = "studyflow:narration-play";
 
-/** ▶/⏸ e ⬇ da narração. Um `Audio` só desta célula, criado no primeiro clique. */
-function NarrationControls({ cellId, audio }: { cellId: string; audio: CellAudioView }) {
+const MSG_AUDIO_PLAY_FAILED = "Não foi possível tocar a narração. Narre de novo.";
+
+type NarrationControlsProps = { cellId: string; audio: CellAudioView; onError?: (message: string) => void };
+
+/** ▶/⏸ e ⬇ da narração. Um `Audio` só desta célula, criado no primeiro clique; o ícone segue os eventos do
+ *  próprio elemento (play, pause, ended, error), então uma pausa pela tecla de mídia também atualiza. */
+function NarrationControls({ cellId, audio, onError }: NarrationControlsProps) {
   const [playing, setPlaying] = useState(false);
   const elementRef = useRef<HTMLAudioElement | null>(null);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
   // Trocou a URL (narrou de novo): o elemento antigo é descartado.
   useEffect(() => {
@@ -66,20 +75,25 @@ function NarrationControls({ cellId, audio }: { cellId: string; audio: CellAudio
   function toggle() {
     if (playing) {
       elementRef.current?.pause();
-      setPlaying(false);
       return;
     }
     let element = elementRef.current;
     if (!element) {
       element = new Audio(audio.url);
+      element.addEventListener("play", () => setPlaying(true));
+      element.addEventListener("pause", () => setPlaying(false));
       element.addEventListener("ended", () => setPlaying(false));
+      element.addEventListener("error", () => {
+        setPlaying(false);
+        onErrorRef.current?.(MSG_AUDIO_PLAY_FAILED);
+      });
       elementRef.current = element;
     }
     document.dispatchEvent(new CustomEvent(NARRATION_PLAY_EVENT, { detail: cellId }));
-    element.play().then(
-      () => setPlaying(true),
-      () => setPlaying(false),
-    );
+    element.play().catch(() => {
+      setPlaying(false);
+      onErrorRef.current?.(MSG_AUDIO_PLAY_FAILED);
+    });
   }
 
   const stale = audio.stale ? "" : undefined;
@@ -152,6 +166,8 @@ export type CellProps = {
   focusOnMount?: boolean;
   /** Narração guardada desta célula: mostra ouvir e baixar antes das datas. */
   audio?: CellAudioView;
+  /** Tocar a narração falhou (o editor mostra o toast). */
+  onAudioError?: (message: string) => void;
   drag?: CellDrag;
 };
 
@@ -188,6 +204,7 @@ export function Cell({
   onOpenCards,
   focusOnMount = false,
   audio,
+  onAudioError,
   drag,
 }: CellProps) {
   const { id, texto } = cell;
@@ -420,7 +437,7 @@ export function Cell({
       <div className={styles.body}>
         {cell.criadaEm || cell.alteradaEm || audio ? (
           <p className={styles.dates}>
-            {audio ? <NarrationControls cellId={id} audio={audio} /> : null}
+            {audio ? <NarrationControls cellId={id} audio={audio} onError={onAudioError} /> : null}
             {cell.criadaEm ? <span>Criada em {formatDateTimeBR(cell.criadaEm)}</span> : null}
             {cell.alteradaEm ? <span>Alterada em {formatDateTimeBR(cell.alteradaEm)}</span> : null}
           </p>

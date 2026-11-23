@@ -770,6 +770,21 @@ describe("synthesizeCellMp3", () => {
     expect((await synthesizeCellMp3(userA.id, "s1:c1", settings, "", "Outra.")).length).toBeGreaterThan(0);
   });
 
+  it("uma narração por vez por usuário: outra célula do mesmo usuário recebe 409; outro usuário segue", async () => {
+    const gated = gatedEngine();
+    vi.mocked(getEngine).mockResolvedValueOnce(gated.engine);
+    const first = synthesizeCellMp3(userA.id, "s1:c1", settings, "", "Primeira.");
+    await expect(synthesizeCellMp3(userA.id, "s1:c2", settings, "", "Segunda.")).rejects.toMatchObject({
+      status: 409,
+      message: "Você já tem uma narração em andamento.",
+    });
+    const other = synthesizeCellMp3(userB.id, "s2:c1", settings, "", "Do Beto.");
+    gated.release();
+    expect((await first).length).toBeGreaterThan(0);
+    expect((await other).length).toBeGreaterThan(0);
+    expect((await synthesizeCellMp3(userA.id, "s1:c2", settings, "", "Segunda.")).length).toBeGreaterThan(0);
+  });
+
   it("motor IA sem chave: 503", async () => {
     await expect(synthesizeCellMp3(userA.id, "s1:c1", { ...settings, engine: "ia" }, "", "Oi.")).rejects.toMatchObject({
       status: 503,

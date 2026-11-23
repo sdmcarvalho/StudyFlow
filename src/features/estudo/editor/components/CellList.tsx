@@ -38,6 +38,7 @@ type CellCallbacks = Pick<
   | "registerTextarea"
   | "onFocusCell"
   | "onImageError"
+  | "onAudioError"
   | "onTogglePin"
   | "onNavigatePinned"
 >;
