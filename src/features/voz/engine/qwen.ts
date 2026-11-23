@@ -19,6 +19,12 @@ export function qwenAuthMessage(code?: string): string {
 }
 export const MSG_QWEN_TIMEOUT = "A voz por IA não respondeu a tempo.";
 export const MSG_QWEN_DROPPED = "A conexão com a voz por IA caiu.";
+
+/** Queda com o código do fechamento e o motivo que o servidor mandou (limpo, até 80 caracteres). */
+export function qwenDroppedMessage(code: number, reason: string): string {
+  const clean = reason.replace(/[^\p{L}\p{N} .,:_()-]/gu, "").trim().slice(0, 80);
+  return `${MSG_QWEN_DROPPED} Código ${code}${clean ? `: ${clean}` : ""}.`;
+}
 export const MSG_QWEN_CONNECT = "Não foi possível conectar à voz por IA.";
 export const MSG_QWEN_NO_AUDIO = "A voz por IA não devolveu áudio.";
 export const MSG_QWEN_BLOCKED = GATEWAY_BLOCKED_MESSAGE;
@@ -49,24 +55,33 @@ class Session {
   private failure: Error | null = null;
   private audio: Buffer[] = [];
   private closedByUs = false;
+  /** Tipos dos últimos eventos recebidos, para o registro do servidor quando a conexão cai. */
+  private readonly seen: string[] = [];
 
   constructor(
     private readonly socket: QwenSocket,
     private readonly timeoutMs: number,
   ) {
     socket.onEvent = (event) => this.handle(event);
-    socket.onClose = () => {
-      if (!this.closedByUs) this.fail(new VoiceError(MSG_QWEN_DROPPED));
+    socket.onClose = ({ code, reason }) => {
+      if (this.closedByUs) return;
+      console.error("Voz por IA: conexão fechada pelo servidor.", { code, reason, eventos: [...this.seen] });
+      this.fail(new VoiceError(qwenDroppedMessage(code, reason)));
     };
   }
 
   private handle(event: Record<string, unknown>): void {
     const type = event.type;
+    if (type !== "response.audio.delta") {
+      this.seen.push(String(type));
+      if (this.seen.length > 20) this.seen.shift();
+    }
     if (type === "response.audio.delta" && typeof event.delta === "string") {
       this.audio.push(Buffer.from(event.delta, "base64"));
     } else if (type === "error") {
       const info = (event.error ?? {}) as { code?: unknown };
       const code = typeof info.code === "string" ? info.code : "erro";
+      console.error("Voz por IA: a Alibaba devolveu um erro.", event.error);
       this.fail(THROTTLE_CODE.test(code) ? new ThrottledError(code) : new VoiceError(qwenRefused(code)));
     } else if (type === "response.done" && this.responseFailed(event)) {
       const status = (event.response as { status: string }).status;

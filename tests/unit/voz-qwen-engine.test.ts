@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MSG_QWEN_AUTH,
   MSG_QWEN_DROPPED,
@@ -248,6 +248,27 @@ describe("QwenEngine", () => {
     await expect(run(new QwenEngine({ apiKey: KEY, socketFactory: f.make }), [{ n: 1, text: "Oi." }])).rejects.toThrow(
       MSG_QWEN_NO_AUDIO,
     );
+  });
+
+  it("queda mostra o código e o motivo do fechamento, e registra os eventos no servidor", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const f = factory((conn) => {
+        conn.emit({ type: "response.created" });
+        queueMicrotask(() => queueMicrotask(() => conn.onClose({ code: 1007, reason: "Invalid payload <x>" })));
+        return true;
+      });
+      await expect(run(new QwenEngine({ apiKey: KEY, socketFactory: f.make }), [{ n: 1, text: "Oi." }])).rejects.toThrow(
+        "A conexão com a voz por IA caiu. Código 1007: Invalid payload x.",
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Voz por IA: conexão fechada pelo servidor.",
+        expect.objectContaining({ code: 1007, reason: "Invalid payload <x>", eventos: ["session.updated", "response.created"] }),
+      );
+      expect(JSON.stringify(errorSpy.mock.calls)).not.toContain(KEY);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("sem response.done no prazo vira erro de tempo", async () => {

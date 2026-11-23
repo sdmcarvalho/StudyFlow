@@ -149,7 +149,11 @@ export const undiciSocketFactory: QwenSocketFactory = (url, apiKey) => {
       resolve(socket);
     });
     ws.addEventListener("message", (message) => {
-      if (typeof message.data !== "string") return;
+      if (typeof message.data !== "string") {
+        // Os eventos da API são texto (JSON). Um quadro binário fica registrado para o diagnóstico.
+        socket.onEvent({ type: "(quadro binário)" });
+        return;
+      }
       let event: unknown;
       try {
         event = JSON.parse(message.data);
