@@ -10,7 +10,13 @@ import { pcmToWav, QWEN_SAMPLE_RATE, splitForSpeech } from "./qwen-audio";
 import { QwenConnectError, undiciSocketFactory, type QwenSocket, type QwenSocketFactory } from "./qwen-socket";
 import { speakableItems, VoiceCancelledError, VoiceError, type SpeechEngine, type SpeechItem } from "./types";
 
-export const MSG_QWEN_AUTH = "Chave de API recusada pela Alibaba.";
+const REGION_HINT = "Confira se a chave é da mesma região da Gateway base URL.";
+export const MSG_QWEN_AUTH = `Chave de API recusada pela Alibaba. ${REGION_HINT}`;
+
+/** Recusa da chave com o código que a Alibaba mandou (ex.: InvalidApiKey), já limpo pelo socket. */
+export function qwenAuthMessage(code?: string): string {
+  return code ? `Chave de API recusada pela Alibaba (${code}). ${REGION_HINT}` : MSG_QWEN_AUTH;
+}
 export const MSG_QWEN_TIMEOUT = "A voz por IA não respondeu a tempo.";
 export const MSG_QWEN_DROPPED = "A conexão com a voz por IA caiu.";
 export const MSG_QWEN_CONNECT = "Não foi possível conectar à voz por IA.";
@@ -192,7 +198,7 @@ export class QwenEngine implements SpeechEngine {
       if (error instanceof VoiceError) throw error;
       if (error instanceof BlockedDestinationError) throw new VoiceError(MSG_QWEN_BLOCKED);
       if (error instanceof QwenConnectError) {
-        if (error.kind === "auth") throw new VoiceError(MSG_QWEN_AUTH);
+        if (error.kind === "auth") throw new VoiceError(qwenAuthMessage(error.code));
         if (error.kind === "throttle") throw new ThrottledError("429");
       }
       throw new VoiceError(MSG_QWEN_CONNECT);

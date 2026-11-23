@@ -148,6 +148,18 @@ describe("QwenEngine", () => {
     expect((error as Error).message).not.toContain(KEY);
   });
 
+  it("chave recusada com código: a mensagem mostra o código e a dica da região", async () => {
+    const engine = new QwenEngine({
+      apiKey: KEY,
+      socketFactory: async () => {
+        throw new QwenConnectError("auth", "InvalidApiKey");
+      },
+    });
+    await expect(run(engine, [{ n: 1, text: "Oi." }])).rejects.toThrow(
+      "Chave de API recusada pela Alibaba (InvalidApiKey). Confira se a chave é da mesma região da Gateway base URL.",
+    );
+  });
+
   it("limite de pedidos: tenta a célula de novo numa conexão nova", async () => {
     const f = factory((conn, commit) => {
       if (conn === f.conns[0] && commit === 1) {
