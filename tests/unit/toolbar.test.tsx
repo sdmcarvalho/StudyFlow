@@ -200,3 +200,37 @@ describe("Toolbar — indicador de salvamento", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Não salvo");
   });
 });
+
+describe("Toolbar — Narrar", () => {
+  it("sem onNarrate o botão não aparece", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "Narrar" })).toBeNull();
+  });
+
+  it("desabilitado mostra a dica; habilitado chama onNarrate", async () => {
+    const onNarrate = vi.fn();
+    const { rerender, props } = setup({ onNarrate, canNarrate: false, narrateHint: "Selecione uma célula" });
+    const button = screen.getByRole("button", { name: "Narrar" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "Selecione uma célula");
+    rerender(<Toolbar {...props} canNarrate />);
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("title", "Narrar a célula atual");
+    await userEvent.click(button);
+    expect(onNarrate).toHaveBeenCalledTimes(1);
+  });
+
+  it("narrando: desabilitado com Narrando…", () => {
+    setup({ onNarrate: vi.fn(), canNarrate: true, narrating: true });
+    const button = screen.getByRole("button", { name: "Narrar" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "Narrando…");
+  });
+
+  it("fica depois do Resumir", () => {
+    setup({ onSummarize: vi.fn(), canSummarize: true, onNarrate: vi.fn(), canNarrate: true });
+    const resumir = screen.getByRole("button", { name: "Resumir" });
+    const narrar = screen.getByRole("button", { name: "Narrar" });
+    expect(resumir.compareDocumentPosition(narrar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

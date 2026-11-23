@@ -165,6 +165,7 @@
 
 /* Datas da célula: canto superior direito do card, em cinza. */
 .dates {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -312,4 +313,37 @@
   .textarea {
     padding: var(--space-3) var(--space-4);
   }
+}
+
+/* Ouvir e baixar a narração, antes das datas, separados delas por "|". */
+.audioButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.audioButton:hover {
+  color: var(--color-primary);
+  background: var(--color-surface-hover, rgba(0, 0, 0, 0.04));
+}
+.audioButton:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+.audioButton :global(.icon) {
+  width: 16px;
+  height: 16px;
+}
+.audioButton[data-stale] {
+  opacity: 0.5;
+}
+.audioSeparator {
+  color: var(--color-border-strong);
 }

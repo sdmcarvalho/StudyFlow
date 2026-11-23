@@ -22,8 +22,95 @@ import { imageMarkdown } from "../markdown-format";
 import { applyEditToTextarea } from "../textarea-edit";
 import { uploadImage } from "../upload";
 import { MarkdownView, type ImageRange } from "./MarkdownView";
-import { ArrowDownIcon, ArrowUpIcon, DragHandleIcon, PinIcon } from "./toolbar-icons";
+import { ArrowDownIcon, ArrowUpIcon, DownloadIcon, DragHandleIcon, PauseIcon, PinIcon, PlayIcon } from "./toolbar-icons";
 import styles from "./Cell.module.css";
+
+/** Áudio da narração da célula, já com as URLs montadas pelo editor. */
+export type CellAudioView = {
+  /** URL para tocar (com `?v=<geradoEm>`, para não tocar a versão antiga do cache do navegador). */
+  url: string;
+  downloadUrl: string;
+  fileName: string;
+  /** O texto falado mudou depois da narração. */
+  stale: boolean;
+};
+
+const MSG_AUDIO_STALE = "O texto mudou depois da narração. Narre de novo para atualizar.";
+/** Evento do documento disparado quando uma célula começa a tocar: as outras pausam. */
+const NARRATION_PLAY_EVENT = "studyflow:narration-play";
+
+/** ▶/⏸ e ⬇ da narração. Um `Audio` só desta célula, criado no primeiro clique. */
+function NarrationControls({ cellId, audio }: { cellId: string; audio: CellAudioView }) {
+  const [playing, setPlaying] = useState(false);
+  const elementRef = useRef<HTMLAudioElement | null>(null);
+
+  // Trocou a URL (narrou de novo): o elemento antigo é descartado.
+  useEffect(() => {
+    return () => {
+      elementRef.current?.pause();
+      elementRef.current = null;
+      setPlaying(false);
+    };
+  }, [audio.url]);
+
+  useEffect(() => {
+    function onOtherPlay(event: Event) {
+      if ((event as CustomEvent<string>).detail === cellId) return;
+      elementRef.current?.pause();
+      setPlaying(false);
+    }
+    document.addEventListener(NARRATION_PLAY_EVENT, onOtherPlay);
+    return () => document.removeEventListener(NARRATION_PLAY_EVENT, onOtherPlay);
+  }, [cellId]);
+
+  function toggle() {
+    if (playing) {
+      elementRef.current?.pause();
+      setPlaying(false);
+      return;
+    }
+    let element = elementRef.current;
+    if (!element) {
+      element = new Audio(audio.url);
+      element.addEventListener("ended", () => setPlaying(false));
+      elementRef.current = element;
+    }
+    document.dispatchEvent(new CustomEvent(NARRATION_PLAY_EVENT, { detail: cellId }));
+    element.play().then(
+      () => setPlaying(true),
+      () => setPlaying(false),
+    );
+  }
+
+  const stale = audio.stale ? "" : undefined;
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.audioButton}
+        aria-label={playing ? "Pausar narração" : "Ouvir narração"}
+        title={audio.stale ? MSG_AUDIO_STALE : playing ? "Pausar narração" : "Ouvir narração"}
+        data-stale={stale}
+        onClick={toggle}
+      >
+        {playing ? <PauseIcon /> : <PlayIcon />}
+      </button>
+      <a
+        className={styles.audioButton}
+        href={audio.downloadUrl}
+        download={audio.fileName}
+        aria-label="Baixar MP3"
+        title={audio.stale ? MSG_AUDIO_STALE : "Baixar MP3"}
+        data-stale={stale}
+      >
+        <DownloadIcon />
+      </a>
+      <span className={styles.audioSeparator} aria-hidden="true">
+        |
+      </span>
+    </>
+  );
+}
 
 /** O que o `CellList` passa quando a célula está dentro do contexto de arrastar. */
 export type CellDrag = {
@@ -63,6 +150,8 @@ export type CellProps = {
   onOpenCards?: (id: string) => void;
   /** Rola até esta célula, foca e destaca (link vindo do calendário). */
   focusOnMount?: boolean;
+  /** Narração guardada desta célula: mostra ouvir e baixar antes das datas. */
+  audio?: CellAudioView;
   drag?: CellDrag;
 };
 
@@ -98,6 +187,7 @@ export function Cell({
   cardCount = 0,
   onOpenCards,
   focusOnMount = false,
+  audio,
   drag,
 }: CellProps) {
   const { id, texto } = cell;
@@ -328,8 +418,9 @@ export function Cell({
       )}
 
       <div className={styles.body}>
-        {cell.criadaEm || cell.alteradaEm ? (
+        {cell.criadaEm || cell.alteradaEm || audio ? (
           <p className={styles.dates}>
+            {audio ? <NarrationControls cellId={id} audio={audio} /> : null}
             {cell.criadaEm ? <span>Criada em {formatDateTimeBR(cell.criadaEm)}</span> : null}
             {cell.alteradaEm ? <span>Alterada em {formatDateTimeBR(cell.alteradaEm)}</span> : null}
           </p>

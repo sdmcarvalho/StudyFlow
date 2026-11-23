@@ -23,7 +23,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useMemo } from "react";
 import type { Cell as CellData } from "../../content-schema";
 import type { EditorMode } from "../editor-mode";
-import { Cell, type CellProps } from "./Cell";
+import { Cell, type CellAudioView, type CellProps } from "./Cell";
 import styles from "./CellList.module.css";
 
 type CellCallbacks = Pick<
@@ -50,6 +50,8 @@ type CellListProps = CellCallbacks & {
   /** Célula que recebe o foco ao abrir a tela (link vindo do calendário). */
   focusCellId?: string | null;
   cardCounts?: Record<string, number>;
+  /** Narração guardada por célula (id → URLs e se está desatualizada). */
+  audios?: Record<string, CellAudioView>;
   onOpenCards?: (id: string) => void;
   onReorder: (from: number, to: number) => void;
 };
@@ -64,7 +66,18 @@ const POINTER_ACTIVATION = { activationConstraint: { distance: 6 } };
 const TOUCH_ACTIVATION = { activationConstraint: { delay: 200, tolerance: 8 } };
 const KEYBOARD_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
 
-export function CellList({ cells, mode, editingId, studyId, focusCellId = null, onReorder, cardCounts = {}, onOpenCards, ...callbacks }: CellListProps) {
+export function CellList({
+  cells,
+  mode,
+  editingId,
+  studyId,
+  focusCellId = null,
+  onReorder,
+  cardCounts = {},
+  audios = {},
+  onOpenCards,
+  ...callbacks
+}: CellListProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, POINTER_ACTIVATION),
     useSensor(TouchSensor, TOUCH_ACTIVATION),
@@ -123,6 +136,7 @@ export function CellList({ cells, mode, editingId, studyId, focusCellId = null, 
               focusOnMount={cell.id === focusCellId}
               dragDisabled={readOnly}
               cardCount={cardCounts[cell.id] ?? 0}
+              audio={audios[cell.id]}
               onOpenCards={onOpenCards}
               {...callbacks}
             />

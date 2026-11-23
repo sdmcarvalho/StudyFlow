@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { CardIcon } from "@/components/ui/icons";
+import { CardIcon, MicIcon } from "@/components/ui/icons";
 import { CONTENT_LIMIT_MESSAGE } from "../../content-schema";
 import type { AutosaveState } from "../autosave";
 import type { EditorMode } from "../editor-mode";
@@ -45,6 +45,12 @@ type ToolbarProps = {
   onSummarize?: () => void;
   canSummarize?: boolean;
   summarizing?: boolean;
+  /** Narrar a célula atual (gera o MP3 e guarda na pasta do Estudo). */
+  onNarrate?: () => void;
+  canNarrate?: boolean;
+  narrating?: boolean;
+  /** Dica (title) quando o Narrar está desabilitado. */
+  narrateHint?: string;
 };
 
 type FormatButton = { action: FormatAction; label: string; icon: ReactNode };
@@ -119,6 +125,10 @@ export function Toolbar({
   onSummarize,
   canSummarize = false,
   summarizing = false,
+  onNarrate,
+  canNarrate = false,
+  narrating = false,
+  narrateHint,
 }: ToolbarProps) {
   const disabled = !canFormat;
 
@@ -212,6 +222,20 @@ export function Toolbar({
               {summarizing ? "Resumindo…" : ""}
             </span>
           </>
+        ) : null}
+        {onNarrate ? (
+          <button
+            type="button"
+            className={styles.save}
+            aria-label="Narrar"
+            title={narrating ? "Narrando…" : canNarrate ? "Narrar a célula atual" : (narrateHint ?? "Selecione uma célula")}
+            disabled={!canNarrate || narrating}
+            aria-busy={narrating || undefined}
+            onClick={onNarrate}
+          >
+            <MicIcon />
+            <span>Narrar</span>
+          </button>
         ) : null}
         <div className={styles.end}>
           <span role="status" aria-live="polite" data-save-status className={`${styles.status} ${statusClass}`}>

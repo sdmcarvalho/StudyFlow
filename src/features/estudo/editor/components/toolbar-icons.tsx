@@ -156,3 +156,20 @@ export const DragHandleIcon = (p: IconProps) => (
     <circle cx="12.5" cy="15" r="1" />
   </Icon>
 );
+
+export const PlayIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M6.5 4.5v11l9-5.5-9-5.5Z" />
+  </Icon>
+);
+export const PauseIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 4.5v11M13 4.5v11" />
+  </Icon>
+);
+export const DownloadIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M10 3.5v9M6 8.5l4 4 4-4" />
+    <path d="M4 15.5h12" />
+  </Icon>
+);

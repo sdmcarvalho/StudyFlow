@@ -431,3 +431,94 @@ describe("Cell — link vindo do calendário", () => {
     }
   });
 });
+
+describe("Cell — narração (ouvir e baixar)", () => {
+  class FakeAudio {
+    static instances: FakeAudio[] = [];
+    listeners: Record<string, () => void> = {};
+    addEventListener = (name: string, fn: () => void) => {
+      this.listeners[name] = fn;
+    };
+    paused = true;
+    play = vi.fn(() => {
+      this.paused = false;
+      return Promise.resolve();
+    });
+    pause = vi.fn(() => {
+      this.paused = true;
+    });
+    constructor(public src: string) {
+      FakeAudio.instances.push(this);
+    }
+  }
+  const AUDIO = {
+    url: "/estudo/S1/audios/c1?v=2026-11-23T10%3A00%3A00.000Z",
+    downloadUrl: "/estudo/S1/audios/c1?baixar=1&v=2026-11-23T10%3A00%3A00.000Z",
+    fileName: "Estudo - célula 1.mp3",
+    stale: false,
+  };
+  const criadaEm = "2026-11-20T12:00:00.000Z";
+
+  beforeEach(() => {
+    FakeAudio.instances = [];
+    vi.stubGlobal("Audio", FakeAudio);
+    return () => vi.unstubAllGlobals();
+  });
+
+  it("sem áudio, não há ouvir nem baixar", () => {
+    setup({ cell: { id: "c1", texto: "Oi", criadaEm } });
+    expect(screen.queryByRole("button", { name: "Ouvir narração" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Baixar MP3" })).toBeNull();
+  });
+
+  it("com áudio: ouvir, baixar e o | antes de Criada em", () => {
+    setup({ cell: { id: "c1", texto: "Oi", criadaEm }, audio: AUDIO });
+    const play = screen.getByRole("button", { name: "Ouvir narração" });
+    const download = screen.getByRole("link", { name: "Baixar MP3" });
+    expect(download).toHaveAttribute("href", AUDIO.downloadUrl);
+    expect(download).toHaveAttribute("download", AUDIO.fileName);
+    const separator = screen.getByText("|");
+    const created = screen.getByText(`Criada em ${formatDateTimeBR(criadaEm)}`);
+    expect(play.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(download.compareDocumentPosition(separator) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(separator.compareDocumentPosition(created) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("com áudio e sem datas, a linha aparece mesmo assim", () => {
+    setup({ cell: { id: "c1", texto: "Oi" }, audio: AUDIO });
+    expect(screen.getByRole("button", { name: "Ouvir narração" })).toBeInTheDocument();
+  });
+
+  it("ouvir toca a URL como está e vira Pausar; pausar para", async () => {
+    setup({ cell: { id: "c1", texto: "Oi" }, audio: AUDIO });
+    await userEvent.click(screen.getByRole("button", { name: "Ouvir narração" }));
+    expect(FakeAudio.instances).toHaveLength(1);
+    expect(FakeAudio.instances[0].src).toBe(AUDIO.url);
+    expect(FakeAudio.instances[0].play).toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Pausar narração" }));
+    expect(FakeAudio.instances[0].pause).toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Ouvir narração" })).toBeInTheDocument();
+  });
+
+  it("tocar outra célula pausa esta", async () => {
+    render(
+      <>
+        <Cell {...makeProps({ cell: { id: "c1", texto: "Um" }, audio: AUDIO })} />
+        <Cell {...makeProps({ cell: { id: "c2", texto: "Dois" }, index: 1, audio: { ...AUDIO, url: "/b" } })} />
+      </>,
+    );
+    const [first, second] = screen.getAllByRole("button", { name: "Ouvir narração" });
+    await userEvent.click(first);
+    await userEvent.click(second);
+    expect(FakeAudio.instances[0].pause).toHaveBeenCalled();
+    expect(FakeAudio.instances[1].play).toHaveBeenCalled();
+  });
+
+  it("desatualizado: os dois ganham a dica", () => {
+    setup({ cell: { id: "c1", texto: "Oi" }, audio: { ...AUDIO, stale: true } });
+    const hint = "O texto mudou depois da narração. Narre de novo para atualizar.";
+    expect(screen.getByRole("button", { name: "Ouvir narração" })).toHaveAttribute("title", hint);
+    expect(screen.getByRole("link", { name: "Baixar MP3" })).toHaveAttribute("title", hint);
+    expect(screen.getByRole("button", { name: "Ouvir narração" })).toHaveAttribute("data-stale");
+  });
+});
