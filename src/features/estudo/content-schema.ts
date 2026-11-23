@@ -2,8 +2,9 @@ import { z } from "zod";
 
 /** Este módulo é client-safe: sem node:fs nem acesso ao banco. */
 
-/** `fixada`: marcador de célula importante (ausente = desligado). */
-export type Cell = { id: string; texto: string; fixada?: boolean };
+/** `fixada`: marcador de célula importante (ausente = desligado).
+ *  `criadaEm`/`alteradaEm`: ISO completo em UTC; ausentes nos documentos gravados antes de o editor datar as células. */
+export type Cell = { id: string; texto: string; fixada?: boolean; criadaEm?: string; alteradaEm?: string };
 
 export const MAX_CELLS = 500;
 export const MAX_CELL_CHARS = 200_000;
@@ -24,6 +25,8 @@ const cellSchema = z.object({
   id: z.string().min(1).max(64),
   texto: z.string().max(MAX_CELL_CHARS),
   fixada: z.boolean().optional(),
+  criadaEm: z.iso.datetime().optional(),
+  alteradaEm: z.iso.datetime().optional(),
 });
 
 const cellsSchema = z
@@ -57,4 +60,13 @@ export function parseStoredContent(json: string): Cell[] {
   } catch {
     return [];
   }
+}
+
+/** Células gravadas antes de o editor datá-las herdam as datas do Estudo; o próximo salvamento as fixa. */
+export function backfillCellDates(cells: Cell[], studyCreatedAt: string, studyUpdatedAt: string): Cell[] {
+  return cells.map((cell) => ({
+    ...cell,
+    criadaEm: cell.criadaEm ?? studyCreatedAt,
+    alteradaEm: cell.alteradaEm ?? studyUpdatedAt,
+  }));
 }

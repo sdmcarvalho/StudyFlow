@@ -10,11 +10,13 @@ type ModalProps = {
   title: string;
   onClose: () => void;
   role?: "dialog" | "alertdialog";
+  /** "wide" abre mais largo, para listas de várias colunas de texto. */
+  size?: "default" | "wide";
   initialFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 };
 
-export function Modal({ open, title, onClose, role = "dialog", initialFocusRef, children }: ModalProps) {
+export function Modal({ open, title, onClose, role = "dialog", size = "default", initialFocusRef, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
@@ -49,7 +51,7 @@ export function Modal({ open, title, onClose, role = "dialog", initialFocusRef, 
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div ref={panelRef} className={styles.modal} role={role} aria-modal="true" aria-labelledby={titleId}>
+      <div ref={panelRef} className={`${styles.modal} ${size === "wide" ? styles.wide : ""}`} role={role} aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>

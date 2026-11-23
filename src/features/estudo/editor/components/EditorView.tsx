@@ -28,9 +28,11 @@ type EditorViewProps = {
   pasta: string;
   initialCells: Cell[];
   initialCards?: CardRow[];
+  /** Célula a destacar ao abrir (link vindo do calendário). */
+  focusCellId?: string | null;
 };
 
-export function EditorView({ studyId, descricao, pasta, initialCells, initialCards = [] }: EditorViewProps) {
+export function EditorView({ studyId, descricao, pasta, initialCells, initialCards = [], focusCellId = null }: EditorViewProps) {
   const { cells, saveState, changeText, addBelow, split, remove, undoRemove, reorder, togglePin, resizeImage, saveNow } =
     useEditorDocument(studyId, initialCells);
   const { toast, show, hide } = useToast();
@@ -345,6 +347,7 @@ export function EditorView({ studyId, descricao, pasta, initialCells, initialCar
           mode={mode}
           editingId={activeEditingId}
           studyId={studyId}
+          focusCellId={focusCellId}
           cardCounts={cardCounts}
           onOpenCards={setListCell}
           onReorder={reorder}

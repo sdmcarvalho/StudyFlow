@@ -52,6 +52,12 @@ export const ChevronLeftIcon = (p: IconProps) => (
 export const ChevronRightIcon = (p: IconProps) => (
   <Icon {...p}><path d="M8 5l5 5-5 5" /></Icon>
 );
+export const ChevronsLeftIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M10 5 5 10l5 5M15 5l-5 5 5 5" /></Icon>
+);
+export const ChevronsRightIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M10 5l5 5-5 5M5 5l5 5-5 5" /></Icon>
+);
 export const CardIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3" y="4" width="14" height="12" rx="2" />
@@ -80,6 +86,13 @@ export const CalendarIcon = (p: IconProps) => (
   <Icon {...p}>
     <rect x="3" y="4" width="14" height="13" rx="1.5" />
     <path d="M3 8h14M7 2.5v3M13 2.5v3" />
+  </Icon>
+);
+export const CalendarMonthIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="14" height="13" rx="1.5" />
+    <path d="M3 8h14M7 2.5v3M13 2.5v3" />
+    <path d="M6.5 11h1M9.5 11h1M12.5 11h1M6.5 13.5h1M9.5 13.5h1M12.5 13.5h1" />
   </Icon>
 );
 export const SettingsIcon = (p: IconProps) => (

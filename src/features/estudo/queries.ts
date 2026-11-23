@@ -1,7 +1,7 @@
 import { getCurrentUserId } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { toIsoDate } from "@/lib/dates";
-import { parseStoredContent, type Cell } from "./content-schema";
+import { backfillCellDates, parseStoredContent, type Cell } from "./content-schema";
 import { buildListPage, type ListPage } from "./list";
 
 export type StudyDocument = { id: string; descricao: string; pasta: string; cells: Cell[] };
@@ -12,11 +12,17 @@ export async function getStudyDocument(id: string): Promise<StudyDocument | null
   const userId = await getCurrentUserId();
   const record = await db.studyRecord.findFirst({ where: { id, userId, deletedAt: null } });
   if (!record) return null;
+  // Células gravadas antes de o editor datá-las herdam as datas do Estudo; o próximo salvamento as fixa.
+  const cells = backfillCellDates(
+    parseStoredContent(record.conteudo),
+    record.createdAt.toISOString(),
+    record.updatedAt.toISOString(),
+  );
   return {
     id: record.id,
     descricao: record.descricao,
     pasta: record.pasta,
-    cells: parseStoredContent(record.conteudo),
+    cells,
   };
 }
 

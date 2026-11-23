@@ -6,6 +6,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type ClipboardEvent,
   type CSSProperties,
   type DragEvent,
@@ -14,6 +15,7 @@ import {
   type MouseEvent,
 } from "react";
 import { CardIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
+import { formatDateTimeBR } from "@/lib/dates";
 import { MAX_CELL_CHARS, type Cell as CellData } from "../../content-schema";
 import type { EditorMode } from "../editor-mode";
 import { imageMarkdown } from "../markdown-format";
@@ -59,6 +61,8 @@ export type CellProps = {
   onNavigatePinned?: (id: string, direction: -1 | 1) => void;
   cardCount?: number;
   onOpenCards?: (id: string) => void;
+  /** Rola até esta célula, foca e destaca (link vindo do calendário). */
+  focusOnMount?: boolean;
   drag?: CellDrag;
 };
 
@@ -93,6 +97,7 @@ export function Cell({
   onNavigatePinned,
   cardCount = 0,
   onOpenCards,
+  focusOnMount = false,
   drag,
 }: CellProps) {
   const { id, texto } = cell;
@@ -102,6 +107,7 @@ export function Cell({
   const viewRef = useRef<HTMLDivElement | null>(null);
   const restoreFocusRef = useRef(false);
   const textoRef = useRef(texto);
+  const [arrived, setArrived] = useState(focusOnMount);
 
   useEffect(() => {
     textoRef.current = texto;
@@ -144,6 +150,15 @@ export function Cell({
     restoreFocusRef.current = false;
     viewRef.current?.focus();
   }, [editing]);
+
+  // Link vindo do calendário: rola até a célula, foca e a destaca por alguns instantes.
+  useEffect(() => {
+    if (!focusOnMount) return;
+    containerRef.current?.scrollIntoView?.({ block: "center" });
+    (textareaRef.current ?? viewRef.current)?.focus({ preventScroll: true });
+    const timer = setTimeout(() => setArrived(false), 2500);
+    return () => clearTimeout(timer);
+  }, [focusOnMount]);
 
   const handleResize = useCallback(
     (range: ImageRange, width: number) => onResizeImage?.(id, range, width),
@@ -235,6 +250,7 @@ export function Cell({
     readOnly ? styles.readOnly : "",
     showEditor ? styles.editing : "",
     drag?.isDragging ? styles.dragging : "",
+    arrived ? styles.arrived : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -312,6 +328,13 @@ export function Cell({
       )}
 
       <div className={styles.body}>
+        {cell.criadaEm || cell.alteradaEm ? (
+          <p className={styles.dates}>
+            {cell.criadaEm ? <span>Criada em {formatDateTimeBR(cell.criadaEm)}</span> : null}
+            {cell.alteradaEm ? <span>Alterada em {formatDateTimeBR(cell.alteradaEm)}</span> : null}
+          </p>
+        ) : null}
+
         {showEditor ? (
           <div className={styles.split}>
             <textarea

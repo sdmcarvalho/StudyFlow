@@ -23,12 +23,13 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
-  it("renderiza o conteúdo e os quatro itens do menu", () => {
+  it("renderiza o conteúdo e os cinco itens do menu", () => {
     setup();
     expect(screen.getByText("Conteúdo")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     expect(nav).toHaveTextContent("Estudo");
     expect(nav).toHaveTextContent("Testes");
+    expect(nav).toHaveTextContent("Calendário");
     expect(nav).toHaveTextContent("Agenda");
     expect(nav).toHaveTextContent("Configuração");
   });
@@ -67,10 +68,11 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: /Agenda/ })).not.toHaveAttribute("aria-current");
   });
 
-  it("os links apontam para /estudo, /testes e /agenda", () => {
+  it("os links apontam para /estudo, /testes, /calendario e /agenda", () => {
     setup();
     expect(screen.getByRole("link", { name: /Estudo/ })).toHaveAttribute("href", "/estudo");
     expect(screen.getByRole("link", { name: /Testes/ })).toHaveAttribute("href", "/testes");
+    expect(screen.getByRole("link", { name: /Calendário/ })).toHaveAttribute("href", "/calendario");
     expect(screen.getByRole("link", { name: /Agenda/ })).toHaveAttribute("href", "/agenda");
   });
 

@@ -18,9 +18,10 @@ export async function generateMetadata({ params }: PageProps<"/estudo/[id]">): P
   return { title: doc ? `${doc.descricao} · StudyFlow` : "Registro não encontrado · StudyFlow" };
 }
 
-export default async function EstudoEditorPage({ params }: PageProps<"/estudo/[id]">) {
+export default async function EstudoEditorPage({ params, searchParams }: PageProps<"/estudo/[id]">) {
   await requireUser();
   const { id } = await params;
+  const { celula } = await searchParams;
   const doc = await loadDocument(id);
 
   if (!doc) {
@@ -35,8 +36,18 @@ export default async function EstudoEditorPage({ params }: PageProps<"/estudo/[i
   }
 
   const cards = await listStudyCards(doc.id);
+  // `?celula=<id>` (vindo do calendário): o editor rola até a célula e a foca.
+  const focusCellId = typeof celula === "string" && celula.length > 0 && celula.length <= 64 ? celula : null;
   // `key`: abrir outro Estudo recomeça o editor (células, salvamento e modo).
   return (
-    <EditorView key={doc.id} studyId={doc.id} descricao={doc.descricao} pasta={doc.pasta} initialCells={doc.cells} initialCards={cards} />
+    <EditorView
+      key={doc.id}
+      studyId={doc.id}
+      descricao={doc.descricao}
+      pasta={doc.pasta}
+      initialCells={doc.cells}
+      initialCards={cards}
+      focusCellId={focusCellId}
+    />
   );
 }

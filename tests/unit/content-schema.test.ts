@@ -3,6 +3,7 @@ import {
   MAX_CELLS,
   MAX_CELL_CHARS,
   MAX_CONTENT_BYTES,
+  backfillCellDates,
   parseContent,
   parseStoredContent,
   serializeContent,
@@ -75,6 +76,40 @@ describe("parseContent", () => {
   it("descarta campos extras das células", () => {
     const result = parseContent([{ id: "a", texto: "t", extra: "x" }]);
     expect(result).toEqual({ ok: true, cells: [{ id: "a", texto: "t" }] });
+  });
+
+  it("aceita as datas de criação e alteração em ISO completo e as devolve como vieram", () => {
+    const cell = {
+      id: "a",
+      texto: "t",
+      criadaEm: "2026-11-22T20:52:31.123Z",
+      alteradaEm: "2026-11-22T21:00:00.000Z",
+    };
+    expect(parseContent([cell])).toEqual({ ok: true, cells: [cell] });
+  });
+
+  it("data fora do formato ISO falha", () => {
+    for (const value of ["22/11/2026", "2026-11-22", "ontem", 42, {}]) {
+      expect(parseContent([{ id: "a", texto: "t", criadaEm: value }])).toEqual({ ok: false });
+      expect(parseContent([{ id: "a", texto: "t", alteradaEm: value }])).toEqual({ ok: false });
+    }
+  });
+});
+
+describe("backfillCellDates", () => {
+  it("preenche só as datas ausentes, com as datas do Estudo", () => {
+    const dated: Cell = {
+      id: "a",
+      texto: "x",
+      criadaEm: "2026-11-20T10:00:00.000Z",
+      alteradaEm: "2026-11-21T10:00:00.000Z",
+    };
+    const legacy: Cell = { id: "b", texto: "y" };
+
+    expect(backfillCellDates([dated, legacy], "2026-10-01T10:00:00.000Z", "2026-11-01T10:00:00.000Z")).toEqual([
+      dated,
+      { id: "b", texto: "y", criadaEm: "2026-10-01T10:00:00.000Z", alteradaEm: "2026-11-01T10:00:00.000Z" },
+    ]);
   });
 });
 

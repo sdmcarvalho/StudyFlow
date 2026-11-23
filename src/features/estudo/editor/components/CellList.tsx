@@ -47,6 +47,8 @@ type CellListProps = CellCallbacks & {
   mode: EditorMode;
   editingId: string | null;
   studyId: string;
+  /** Célula que recebe o foco ao abrir a tela (link vindo do calendário). */
+  focusCellId?: string | null;
   cardCounts?: Record<string, number>;
   onOpenCards?: (id: string) => void;
   onReorder: (from: number, to: number) => void;
@@ -62,7 +64,7 @@ const POINTER_ACTIVATION = { activationConstraint: { distance: 6 } };
 const TOUCH_ACTIVATION = { activationConstraint: { delay: 200, tolerance: 8 } };
 const KEYBOARD_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates };
 
-export function CellList({ cells, mode, editingId, studyId, onReorder, cardCounts = {}, onOpenCards, ...callbacks }: CellListProps) {
+export function CellList({ cells, mode, editingId, studyId, focusCellId = null, onReorder, cardCounts = {}, onOpenCards, ...callbacks }: CellListProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, POINTER_ACTIVATION),
     useSensor(TouchSensor, TOUCH_ACTIVATION),
@@ -118,6 +120,7 @@ export function CellList({ cells, mode, editingId, studyId, onReorder, cardCount
               mode={mode}
               editing={!readOnly && cell.id === editingId}
               studyId={studyId}
+              focusOnMount={cell.id === focusCellId}
               dragDisabled={readOnly}
               cardCount={cardCounts[cell.id] ?? 0}
               onOpenCards={onOpenCards}

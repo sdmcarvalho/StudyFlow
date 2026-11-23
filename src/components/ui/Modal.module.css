@@ -18,6 +18,10 @@
   padding: var(--space-6);
 }
 
+.wide {
+  max-width: 640px;
+}
+
 .title {
   margin: 0 0 var(--space-5);
   font-size: 18px;

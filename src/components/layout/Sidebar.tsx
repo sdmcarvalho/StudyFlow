@@ -6,6 +6,7 @@ import {
   BookIcon,
   BookmarkCheckIcon,
   CalendarIcon,
+  CalendarMonthIcon,
   DocumentIcon,
   SettingsIcon,
   UsersIcon,
@@ -15,6 +16,7 @@ import styles from "./Sidebar.module.css";
 const ITEMS = [
   { href: "/estudo", label: "Estudo", Icon: BookIcon },
   { href: "/testes", label: "Testes", Icon: BookmarkCheckIcon },
+  { href: "/calendario", label: "Calendário", Icon: CalendarMonthIcon },
   { href: "/agenda", label: "Agenda", Icon: CalendarIcon },
   { href: "/configuracao", label: "Configuração", Icon: SettingsIcon },
 ];

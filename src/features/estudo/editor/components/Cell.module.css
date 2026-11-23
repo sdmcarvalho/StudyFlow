@@ -158,6 +158,25 @@
   background: transparent;
 }
 
+/* Célula alcançada por link (calendário): destaque temporário enquanto ela recebe o foco. */
+.arrived .body {
+  box-shadow: var(--focus-ring);
+}
+
+/* Datas da célula: canto superior direito do card, em cinza. */
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-4) 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
 .rendered {
   min-height: 48px;
   padding: var(--space-4) var(--space-5);

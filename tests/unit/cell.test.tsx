@@ -4,6 +4,7 @@ import { useState, type ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Cell } from "@/features/estudo/editor/components/Cell";
 import { uploadImage } from "@/features/estudo/editor/upload";
+import { formatDateTimeBR } from "@/lib/dates";
 
 vi.mock("@/features/estudo/editor/upload", () => ({ uploadImage: vi.fn() }));
 
@@ -346,5 +347,87 @@ describe("Cell — colar e soltar imagem", () => {
     const { props, textarea } = editor("", 0);
     fireEvent.paste(textarea, { clipboardData: { files: [png()], types: ["Files"] } });
     await waitFor(() => expect(props.onChange).toHaveBeenCalledWith("c1", "![a b c d](imagens/x.png)"));
+  });
+});
+
+describe("Cell — datas da célula", () => {
+  const criadaEm = "2026-11-20T15:00:00.000Z";
+  const alteradaEm = "2026-11-21T18:30:00.000Z";
+
+  it("mostra a criação e a alteração no canto do card", () => {
+    setup({ cell: { id: "c1", texto: "x", criadaEm, alteradaEm } });
+    expect(screen.getByText(`Criada em ${formatDateTimeBR(criadaEm)}`)).toBeInTheDocument();
+    expect(screen.getByText(`Alterada em ${formatDateTimeBR(alteradaEm)}`)).toBeInTheDocument();
+  });
+
+  it("mostra só a alteração quando a criação não é conhecida", () => {
+    setup({ cell: { id: "c1", texto: "x", alteradaEm } });
+    expect(screen.queryByText(/Criada em/)).not.toBeInTheDocument();
+    expect(screen.getByText(`Alterada em ${formatDateTimeBR(alteradaEm)}`)).toBeInTheDocument();
+  });
+
+  it("sem datas (documento antigo não migrado) não mostra a linha", () => {
+    setup();
+    expect(screen.queryByText(/Criada em|Alterada em/)).not.toBeInTheDocument();
+  });
+
+  it("as datas aparecem também na célula em edição", () => {
+    setup({ editing: true, cell: { id: "c1", texto: "x", criadaEm, alteradaEm } });
+    expect(screen.getByText(`Criada em ${formatDateTimeBR(criadaEm)}`)).toBeInTheDocument();
+  });
+});
+
+describe("Cell — link vindo do calendário", () => {
+  function stubScroll() {
+    const scrollIntoView = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    return {
+      scrollIntoView,
+      restore: () => {
+        if (original) {
+          Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, writable: true, value: original });
+        } else {
+          delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollIntoView;
+        }
+      },
+    };
+  }
+
+  it("rola até a célula e a foca ao abrir", () => {
+    const { scrollIntoView, restore } = stubScroll();
+    try {
+      setup({ focusOnMount: true });
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+      const group = screen.getByRole("group", { name: "Célula 1 de 3" });
+      expect(group.contains(document.activeElement)).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it("no modo dividido, o foco vai para a textarea", () => {
+    const { restore } = stubScroll();
+    try {
+      setup({ focusOnMount: true, mode: "split" });
+      expect(document.activeElement).toBe(screen.getByRole("textbox"));
+    } finally {
+      restore();
+    }
+  });
+
+  it("sem focusOnMount não rola nem rouba o foco", () => {
+    const { scrollIntoView, restore } = stubScroll();
+    try {
+      setup();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      restore();
+    }
   });
 });

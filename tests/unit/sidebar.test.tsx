@@ -15,7 +15,15 @@ describe("Sidebar", () => {
   it("sem isSuper não mostra Usuários", () => {
     const { texts } = labels(false);
     expect(texts.some((text) => text.includes("Usuários"))).toBe(false);
-    expect(texts).toHaveLength(4);
+    expect(texts).toHaveLength(5);
+  });
+
+  it("Calendário vem logo depois de Testes e aponta para /calendario", () => {
+    const { links, texts } = labels(false);
+    const testes = texts.findIndex((text) => text.includes("Testes"));
+    const calendario = texts.findIndex((text) => text.includes("Calendário"));
+    expect(calendario).toBe(testes + 1);
+    expect(links[calendario]).toHaveAttribute("href", "/calendario");
   });
 
   it("com isSuper mostra Usuários logo depois de Configuração, apontando para /usuarios", () => {

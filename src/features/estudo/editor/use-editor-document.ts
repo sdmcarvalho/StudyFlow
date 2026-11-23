@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { nowIso } from "@/lib/dates";
 import { saveStudyContent } from "../actions";
 import { MAX_CELLS, parseContent, type Cell } from "../content-schema";
 import { createAutosave, type Autosave, type AutosaveState } from "./autosave";
@@ -47,7 +48,7 @@ export type EditorDocument = {
 /** Estado das células do documento e o salvamento automático (`createAutosave`). */
 export function useEditorDocument(studyId: string, initialCells: Cell[]): EditorDocument {
   // A célula vazia de um documento novo só é gravada no primeiro salvamento.
-  const [cells, setCells] = useState<Cell[]>(() => ensureAtLeastOne(initialCells));
+  const [cells, setCells] = useState<Cell[]>(() => ensureAtLeastOne(initialCells, newCellId(), nowIso()));
   const [saveState, setSaveState] = useState<AutosaveState>(INITIAL_STATE);
   const cellsRef = useRef(cells);
   const autosaveRef = useRef<Autosave | null>(null);
@@ -83,7 +84,7 @@ export function useEditorDocument(studyId: string, initialCells: Cell[]): Editor
       commit((current) => {
         const target = current.find((cell) => cell.id === id);
         if (!target || target.texto === texto) return current;
-        return updateCellText(current, id, texto);
+        return updateCellText(current, id, texto, nowIso());
       }),
     [commit],
   );
@@ -92,7 +93,7 @@ export function useEditorDocument(studyId: string, initialCells: Cell[]): Editor
     (id: string) => {
       if (cellsRef.current.length >= MAX_CELLS) return null;
       const newId = newCellId();
-      commit((current) => addCellAfter(current, id, newId));
+      commit((current) => addCellAfter(current, id, newId, nowIso()));
       return newId;
     },
     [commit],
@@ -105,7 +106,7 @@ export function useEditorDocument(studyId: string, initialCells: Cell[]): Editor
       if (!target || current.length >= MAX_CELLS) return null;
       if (target.texto.slice(0, offset).trim() === "" || target.texto.slice(offset).trim() === "") return null;
       const newId = newCellId();
-      commit((cells) => splitCell(cells, id, offset, newId));
+      commit((cells) => splitCell(cells, id, offset, newId, nowIso()));
       return newId;
     },
     [commit],
@@ -115,7 +116,7 @@ export function useEditorDocument(studyId: string, initialCells: Cell[]): Editor
     (id: string) => {
       let removed: RemovedCell | null = null;
       commit((current) => {
-        const result = removeCell(current, id, newCellId());
+        const result = removeCell(current, id, newCellId(), nowIso());
         removed = result.removed;
         return result.cells;
       });
@@ -148,7 +149,7 @@ export function useEditorDocument(studyId: string, initialCells: Cell[]): Editor
         const target = current.find((cell) => cell.id === id);
         if (!target) return current;
         const texto = setImageWidth(target.texto, range.start, range.end, width);
-        return texto === target.texto ? current : updateCellText(current, id, texto);
+        return texto === target.texto ? current : updateCellText(current, id, texto, nowIso());
       }),
     [commit],
   );

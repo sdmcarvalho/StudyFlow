@@ -396,7 +396,9 @@ describe("controle: A, com a própria sessão, continua vendo e editando o que �
   it("lê os próprios dados", async () => {
     const page = await listStudyRecords({});
     expect(page.items.map((item) => item.id)).toEqual([ids.study]);
-    expect((await getStudyDocument(ids.study))?.cells).toEqual([{ id: "c1", texto: "Conteúdo secreto de A" }]);
+    expect(
+      (await getStudyDocument(ids.study))?.cells.map(({ id, texto }) => ({ id, texto })),
+    ).toEqual([{ id: "c1", texto: "Conteúdo secreto de A" }]);
     expect(await getStudyFolder(ids.study)).toBe(folderA);
     expect((await listStudyCards(ids.study)).map((card) => card.id)).toEqual([ids.card]);
     expect((await listUserSchedules()).map((s) => s.id)).toEqual([ids.schedule]);

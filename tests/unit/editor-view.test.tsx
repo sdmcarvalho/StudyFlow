@@ -52,6 +52,17 @@ function type(textarea: HTMLTextAreaElement, value: string) {
   fireEvent.change(textarea, { target: { value } });
 }
 
+/** As células do último salvamento. */
+function savedCells(): Cell[] {
+  const last = saveMock.mock.calls.at(-1);
+  return last ? (last[1] as Cell[]) : [];
+}
+
+/** Só id e texto: as datas de criação/alteração mudam a cada edição. */
+function texts(list: Cell[]) {
+  return list.map(({ id, texto }) => ({ id, texto }));
+}
+
 /** Impede o jsdom de tentar navegar quando um link não é interceptado. */
 function blockNavigation() {
   const block = (event: Event) => event.preventDefault();
@@ -176,7 +187,7 @@ describe("EditorView — salvamento", () => {
 
     await flush(1);
     expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(saveMock).toHaveBeenCalledWith("S1", [
+    expect(texts(savedCells())).toEqual([
       { id: "a", texto: "primeira editada" },
       { id: "b", texto: "segunda" },
     ]);
@@ -188,7 +199,7 @@ describe("EditorView — salvamento", () => {
     const textarea = await edit(user, 1);
     type(textarea, "olá");
     await flush(2000);
-    expect(saveMock).toHaveBeenCalledWith("S1", [{ id: expect.any(String), texto: "olá" }]);
+    expect(texts(savedCells())).toEqual([{ id: expect.any(String), texto: "olá" }]);
   });
 
   it("Salvar salva na hora e mostra o toast Documento salvo.", async () => {
@@ -298,7 +309,7 @@ describe("EditorView — limites do documento", () => {
     type(await edit(user, 1), "curto");
     await flush(2000);
     expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(saveMock).toHaveBeenCalledWith("S1", [
+    expect(texts(savedCells())).toEqual([
       { id: "a", texto: "curto" },
       { id: "b", texto: "segunda" },
     ]);
@@ -353,7 +364,7 @@ describe("EditorView — limites do documento", () => {
     unmount();
     await flush();
     expect(saveMock).toHaveBeenCalledTimes(1);
-    expect(saveMock).toHaveBeenCalledWith("S1", [
+    expect(texts(savedCells())).toEqual([
       { id: "a", texto: "editada" },
       { id: "b", texto: "segunda" },
     ]);

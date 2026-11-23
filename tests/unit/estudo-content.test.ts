@@ -46,6 +46,34 @@ describe("getStudyDocument", () => {
       expect(doc?.cells).toEqual([]);
     }
   });
+
+  it("células antigas sem data herdam as datas do Estudo", async () => {
+    const record = await insert(await getCurrentUserId());
+    await db.studyRecord.update({
+      where: { id: record.id },
+      data: { conteudo: JSON.stringify([{ id: "a", texto: "antiga" }, { id: "b", texto: "outra" }]) },
+    });
+    const saved = await db.studyRecord.findUniqueOrThrow({ where: { id: record.id } });
+
+    const cells = (await getStudyDocument(record.id))?.cells;
+    expect(cells?.map((cell) => [cell.criadaEm, cell.alteradaEm])).toEqual([
+      [record.createdAt.toISOString(), saved.updatedAt.toISOString()],
+      [record.createdAt.toISOString(), saved.updatedAt.toISOString()],
+    ]);
+  });
+
+  it("mantém as datas já gravadas, sem trocar pelas do Estudo", async () => {
+    const record = await insert(await getCurrentUserId());
+    const dated = [
+      { id: "a", texto: "nova", criadaEm: "2026-11-20T10:00:00.000Z", alteradaEm: "2026-11-21T11:30:00.000Z" },
+      { id: "b", texto: "sem data" },
+    ];
+    await db.studyRecord.update({ where: { id: record.id }, data: { conteudo: JSON.stringify(dated) } });
+
+    const cells = (await getStudyDocument(record.id))?.cells;
+    expect(cells?.[0]).toMatchObject(dated[0]);
+    expect(cells?.[1].criadaEm).toBe(record.createdAt.toISOString());
+  });
 });
 
 describe("saveStudyContent", () => {
@@ -62,7 +90,7 @@ describe("saveStudyContent", () => {
     if (!result.ok) return;
     expect(new Date(result.data.savedAt).toISOString()).toBe(result.data.savedAt);
 
-    expect((await getStudyDocument(record.id))?.cells).toEqual(cells);
+    expect((await getStudyDocument(record.id))?.cells.map(({ id, texto }) => ({ id, texto }))).toEqual(cells);
     const after = await db.studyRecord.findUniqueOrThrow({ where: { id: record.id } });
     expect(after.updatedAt.getTime()).toBeGreaterThan(record.updatedAt.getTime());
   });
@@ -74,7 +102,9 @@ describe("saveStudyContent", () => {
     const tooMany = Array.from({ length: 501 }, (_, i) => ({ id: `c${i}`, texto: "x" }));
     const result = await saveStudyContent(record.id, tooMany);
     expect(result.ok).toBe(false);
-    expect((await getStudyDocument(record.id))?.cells).toEqual([{ id: "a", texto: "original" }]);
+    expect((await getStudyDocument(record.id))?.cells.map(({ id, texto }) => ({ id, texto }))).toEqual([
+      { id: "a", texto: "original" },
+    ]);
   });
 
   it("id inexistente, de outro usuário, excluído, vazio ou de outro tipo devolve 'Registro não encontrado.'", async () => {

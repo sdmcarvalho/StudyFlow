@@ -23,6 +23,11 @@ export function todayIso(): string {
   return toIsoDate(new Date());
 }
 
+/** Instante atual em ISO completo (UTC), formato das datas de criação/alteração das células. */
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
 export function isValidIsoDate(value: string): boolean {
   const match = ISO_DATE.exec(value);
   if (!match) return false;

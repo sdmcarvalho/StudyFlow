@@ -19,7 +19,10 @@ import { getStudyDocument } from "@/features/estudo/queries";
 import { getCurrentUser, requireUser } from "@/lib/current-user";
 
 const getMock = vi.mocked(getStudyDocument);
-const props = (id: string) => ({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+const props = (id: string, search: Record<string, string> = {}) => ({
+  params: Promise.resolve({ id }),
+  searchParams: Promise.resolve(search),
+});
 
 beforeEach(() => getMock.mockReset());
 
@@ -45,6 +48,21 @@ describe("página /estudo/[id]", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Física II" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Célula 1 de 1" })).toHaveTextContent("olá");
     expect(await generateMetadata(props("abc 1"))).toEqual({ title: "Física II · StudyFlow" });
+  });
+
+  it("abre o editor na célula indicada em ?celula= (link do calendário)", async () => {
+    getMock.mockResolvedValue({
+      id: "abc",
+      descricao: "Física II",
+      pasta: "C:\\Estudos\\Física",
+      cells: [
+        { id: "a", texto: "um" },
+        { id: "b", texto: "dois" },
+      ],
+    });
+    render(await EstudoEditorPage(props("abc", { celula: "b" })));
+    const cell2 = screen.getByRole("group", { name: "Célula 2 de 2" });
+    expect(cell2.contains(document.activeElement)).toBe(true);
   });
 
   it("a página exige sessão antes de ler o registro", async () => {
