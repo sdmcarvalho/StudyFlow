@@ -88,14 +88,29 @@ O comando roda com o mesmo usuário do PM2, para ele poder ler a pasta. Não def
 
 ### Configuração da voz
 
-Em **Configuração**, a seção **Voz** vale para Ler e Gravar (a configuração salva é lida quando a tarefa é criada):
+Em **Configuração**, a seção **Voz** vale para Ler e Gravar (a configuração salva é lida quando a tarefa é criada). O campo **Motor** escolhe entre **Piper (local)** e **IA (nuvem)**. Com Piper:
 
 - **Voz**: uma das instaladas (o idioma aparece como informação, derivado da voz);
 - **Velocidade**: 0,5 a 2,0 (padrão 1,0);
 - **Volume**: 0,1 a 1,0 (padrão 1,0). Para ouvir mais alto, use o volume do player ou do sistema;
 - **Tom** não existe: o Piper não tem esse controle.
 
-O botão **Ouvir amostra** toca uma frase curta com os valores do formulário, antes de salvar.
+O campo **Teste** recebe uma frase (até 300 caracteres) e o botão **Ouvir teste** a fala com os valores do formulário, antes de salvar. Em branco, ele usa uma frase de amostra.
+
+### Voz por IA (Qwen3-TTS)
+
+Com **Motor: IA (nuvem)**, o áudio das células vem do **Qwen3-TTS** da Alibaba Cloud Model Studio, pela API em tempo real (WebSocket). Ler, Gravar, o cache e o MP3 funcionam como com o Piper.
+
+- **Chave**: crie uma API key no Model Studio (console da Alibaba Cloud). A chave é **da região**: a de Singapura só vale em `dashscope-intl`, a de Pequim só em `dashscope`.
+- **Gateway base URL**: padrão `wss://dashscope-intl.aliyuncs.com/api-ws/v1/realtime` (Singapura). Pequim: `wss://dashscope.aliyuncs.com/api-ws/v1/realtime`. O `?model=` é acrescentado pelo app.
+- **Gateway API key**: fica no banco, nunca volta ao navegador (aparece mascarada) e não entra no cache nem nos logs. Em branco, mantém a salva. Para trocar a URL, digite a chave de novo.
+- **Modelo**: `qwen3-tts-flash-realtime` (padrão) ou `qwen3-tts-instruct-flash-realtime`. Só o *instruct* usa o **Comando** (até 500 caracteres de instrução de estilo, por exemplo "fale devagar, com tom de professor"). O Comando nunca é lido em voz alta.
+- **Idioma**: `language_type` da API. Não existe pt-BR: use **Português**. O sotaque depende da voz. Os "dialetos" do Qwen são vozes chinesas e não valem para português.
+- **Voz**: nome da voz da Alibaba (Cherry, Serena, Ethan, Andre…). A lista do campo é só sugestão, e você pode digitar outra.
+- **Velocidade** vai para a API (`speech_rate`). O **Volume** é aplicado no próprio app, como no Piper.
+- **Custo**: a Alibaba cobra por caractere (veja a página de preços do Model Studio). O cache de 24 h evita pagar duas vezes pelo mesmo texto com a mesma configuração.
+- Células longas são divididas em pedaços de até 600 caracteres, em fim de frase. Se a API recusar por excesso de pedidos, o app tenta mais uma vez depois de 2 s.
+- **Servidor (VPS)**: precisa de saída para `dashscope-intl.aliyuncs.com:443`. A URL passa pela mesma política anti-SSRF do gateway de IA: só endereços públicos, `wss://`.
 
 ### Licenças e atribuição
 
