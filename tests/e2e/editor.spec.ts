@@ -350,3 +350,24 @@ test("HTML hostil numa célula não dispara diálogo nem vira <img>", async ({ p
   await page.waitForTimeout(500);
   expect(dialogs).toEqual([]);
 });
+
+test("narrar: o botão Narrar grava <pasta>\audios e a célula mostra ouvir e baixar, também ao recarregar", async ({ page }) => {
+  await openStudy(page);
+  await editEmptyCell(page);
+  await page.keyboard.type("Texto para narrar.");
+  await toolbarButton(page, "Narrar").click();
+  await expect(page.getByRole("status").filter({ hasText: "Narração pronta." })).toBeVisible({ timeout: 30_000 });
+
+  const audiosDir = path.join(E2E_USER_ROOT, "Ciência da Computação", "audios");
+  const files = fs.readdirSync(audiosDir).sort();
+  expect(files).toHaveLength(2);
+  expect(files[0]).toMatch(/\.json$/);
+  expect(files[1]).toMatch(/\.mp3$/);
+
+  await expect(cell(page, 1).getByRole("button", { name: "Ouvir narração" })).toBeVisible();
+  await page.reload();
+  await expect(cell(page, 1).getByRole("button", { name: "Ouvir narração" })).toBeVisible();
+  const download = cell(page, 1).getByRole("link", { name: "Baixar MP3" });
+  await expect(download).toHaveAttribute("href", /\/audios\/[^/?]+\?baixar=1&v=/);
+  await expect(download).toHaveAttribute("download", `${PROGRAMACAO} - célula 1.mp3`);
+});

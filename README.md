@@ -97,6 +97,16 @@ Em **Configuração**, a seção **Voz** vale para Ler e Gravar (a configuraçã
 
 O campo **Teste** recebe uma frase (até 300 caracteres) e o botão **Ouvir teste** a fala com os valores do formulário, antes de salvar. Em branco, ele usa uma frase de amostra.
 
+### Narração da célula no editor
+
+No editor do Estudo, o botão **Narrar** da barra (depois do Resumir) gera o áudio da **célula selecionada** com o motor e a configuração de **Configuração → Voz** (Piper ou IA). Antes de narrar, o editor salva o documento: o áudio sai do texto salvo.
+
+- O MP3 fica em `<pasta do Estudo>/audios/<id da célula>.mp3`, com um `.json` ao lado (o hash do texto falado e a data). Sem pasta válida no Estudo, o Narrar fica desabilitado.
+- Depois de narrada, a linha das datas da célula mostra **▶ Ouvir** e **⬇ Baixar MP3** antes de "Criada em", separados por `|`. O download sai como `<descrição> - célula N.mp3`.
+- Se o texto falado mudar depois (só formatação não conta), os dois ícones ficam atenuados com a dica "Narre de novo para atualizar". Eles continuam tocando o áudio antigo até lá.
+- Narrar de novo substitui o arquivo. Excluir a célula **não** apaga o áudio da pasta, e trocar a pasta do Estudo não o copia.
+- Usa a mesma fila da tela Voz (um áudio por vez) e o mesmo cache. O pedido espera o áudio ficar pronto, por até 10 minutos.
+
 ### Voz por IA (Qwen3-TTS)
 
 Com **Motor: IA (nuvem)**, o áudio das células vem do **Qwen3-TTS** da Alibaba Cloud Model Studio, pela API em tempo real (WebSocket). Ler, Gravar, o cache e o MP3 funcionam como com o Piper.
