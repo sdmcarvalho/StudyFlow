@@ -156,6 +156,45 @@
 .h1 {
   font-size: 18px;
 }
+/* Caneta + setinha do grifo: dois botões colados. */
+.split {
+  display: inline-flex;
+}
+.button.caret {
+  width: 20px;
+}
+.button.caret :global(.icon) {
+  width: 14px;
+  height: 14px;
+}
+.button {
+  position: relative;
+}
+/* Traço com a cor atual sob o ícone da caneta. */
+.swatchBar {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 5px;
+  height: 3px;
+  border-radius: 2px;
+}
+.swatch {
+  width: 14px;
+  height: 14px;
+  margin-right: var(--space-2);
+  border-radius: 3px;
+  flex: none;
+}
+:is(.swatch, .swatchBar)[data-grifo="1"] {
+  background: var(--grifo-1);
+}
+:is(.swatch, .swatchBar)[data-grifo="2"] {
+  background: var(--grifo-2);
+}
+:is(.swatch, .swatchBar)[data-grifo="3"] {
+  background: var(--grifo-3);
+}
 .h2 {
   font-size: 16px;
 }

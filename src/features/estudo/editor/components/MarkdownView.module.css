@@ -275,13 +275,13 @@
 }
 
 .root mark[data-grifo="1"] {
-  background: rgb(255 214 0 / 0.4);
+  background: var(--grifo-1);
 }
 
 .root mark[data-grifo="2"] {
-  background: rgb(255 140 0 / 0.4);
+  background: var(--grifo-2);
 }
 
 .root mark[data-grifo="3"] {
-  background: rgb(255 64 110 / 0.4);
+  background: var(--grifo-3);
 }

@@ -1,18 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { CardIcon, MicIcon } from "@/components/ui/icons";
 import { CONTENT_LIMIT_MESSAGE } from "../../content-schema";
+import { HIGHLIGHT_LEVELS, type HighlightLevel } from "../../grifo";
 import type { AutosaveState } from "../autosave";
 import type { EditorMode } from "../editor-mode";
 import type { FormatAction } from "../markdown-format";
 import {
   BoldIcon,
   BulletListIcon,
+  CaretDownIcon,
   CodeIcon,
   EmojiIcon,
   FormulaIcon,
   HeadingIcon,
+  HighlighterIcon,
   ImageIcon,
   ItalicIcon,
   LinkIcon,
@@ -161,10 +172,19 @@ export function Toolbar({
       onMouseDown={keepFocus}
     >
       <div className={styles.scroller}>
-        <div className={styles.group}>{INLINE.map(formatButton)}</div>
+        <div className={styles.group}>
+          {INLINE.map(formatButton)}
+          <HighlightMenu disabled={disabled} onSelect={onFormat} />
+        </div>
         <span className={styles.separator} aria-hidden="true" />
         <div className={styles.group}>
-          <HeadingMenu disabled={disabled} onSelect={onFormat} />
+          <MenuButton
+            label="Título"
+            trigger={<HeadingIcon />}
+            items={HEADINGS.map((h) => ({ ...h, className: styles[h.action] }))}
+            disabled={disabled}
+            onSelect={onFormat}
+          />
           {BLOCKS.map(formatButton)}
         </div>
         <span className={styles.separator} aria-hidden="true" />
@@ -286,12 +306,117 @@ function ToolButton({ label, title, disabled, pressed, busy, onClick, children }
   );
 }
 
-type HeadingMenuProps = {
+const GRIFO_KEY = "studyflow:grifo-nivel";
+
+// Sem acesso ao localStorage (modo privado), a última cor fica só em memória até recarregar.
+let memoryLevel: HighlightLevel = 1;
+const levelListeners = new Set<() => void>();
+
+/** Última cor do grifo guardada no navegador; ausente ou inválida → nível 1. */
+function readHighlightLevel(): HighlightLevel {
+  try {
+    const value = localStorage.getItem(GRIFO_KEY);
+    return value === "2" ? 2 : value === "3" ? 3 : 1;
+  } catch {
+    return memoryLevel;
+  }
+}
+
+function saveHighlightLevel(level: HighlightLevel): void {
+  memoryLevel = level;
+  try {
+    localStorage.setItem(GRIFO_KEY, String(level));
+  } catch {
+    // Fica só em `memoryLevel`.
+  }
+  for (const listener of levelListeners) listener();
+}
+
+/** Avisa as barras abertas (inclusive de outras abas, pelo evento `storage`). */
+function subscribeHighlightLevel(listener: () => void): () => void {
+  levelListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    levelListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+const HIGHLIGHT_ACTIONS = {
+  1: "highlight-1",
+  2: "highlight-2",
+  3: "highlight-3",
+} as const satisfies Record<HighlightLevel, FormatAction>;
+
+type HighlightMenuProps = {
   disabled: boolean;
   onSelect: (action: FormatAction) => void;
 };
 
-function HeadingMenu({ disabled, onSelect }: HeadingMenuProps) {
+/** Caneta (aplica a última cor) + setinha (menu com os três níveis e Remover grifo). */
+function HighlightMenu({ disabled, onSelect }: HighlightMenuProps) {
+  // No servidor (e na hidratação) vale o nível 1; depois, o que estiver guardado no navegador.
+  const level = useSyncExternalStore(subscribeHighlightLevel, readHighlightLevel, () => 1 as HighlightLevel);
+
+  const items = [
+    ...HIGHLIGHT_LEVELS.map(({ level: n, nome }) => ({
+      action: HIGHLIGHT_ACTIONS[n],
+      label: nome,
+      swatch: n,
+    })),
+    { action: "highlight-off" as const, label: "Remover grifo" },
+  ];
+
+  function choose(action: FormatAction) {
+    const chosen = HIGHLIGHT_LEVELS.find((l) => HIGHLIGHT_ACTIONS[l.level] === action);
+    if (chosen) saveHighlightLevel(chosen.level);
+    onSelect(action);
+  }
+
+  return (
+    <span className={styles.split}>
+      <ToolButton
+        label="Grifar"
+        title={`Grifar: ${HIGHLIGHT_LEVELS[level - 1].nome}`}
+        disabled={disabled}
+        onClick={() => onSelect(HIGHLIGHT_ACTIONS[level])}
+      >
+        <HighlighterIcon />
+        <span className={styles.swatchBar} data-grifo={level} aria-hidden="true" />
+      </ToolButton>
+      <MenuButton
+        label="Escolher cor do grifo"
+        menuLabel="Cor do grifo"
+        trigger={<CaretDownIcon />}
+        triggerClassName={styles.caret}
+        items={items}
+        disabled={disabled}
+        onSelect={choose}
+      />
+    </span>
+  );
+}
+
+type MenuItem = {
+  action: FormatAction;
+  label: string;
+  className?: string;
+  /** Amostra de cor do grifo antes do texto. */
+  swatch?: HighlightLevel;
+};
+
+type MenuButtonProps = {
+  /** Nome do botão (aria-label e title) e, sem `menuLabel`, também do menu. */
+  label: string;
+  menuLabel?: string;
+  trigger: ReactNode;
+  triggerClassName?: string;
+  items: readonly MenuItem[];
+  disabled: boolean;
+  onSelect: (action: FormatAction) => void;
+};
+
+function MenuButton({ label, menuLabel, trigger, triggerClassName, items, disabled, onSelect }: MenuButtonProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -380,22 +505,22 @@ function HeadingMenu({ disabled, onSelect }: HeadingMenuProps) {
       <button
         ref={triggerRef}
         type="button"
-        className={styles.button}
-        title="Título"
-        aria-label="Título"
+        className={triggerClassName ? `${styles.button} ${triggerClassName}` : styles.button}
+        title={label}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         disabled={disabled}
         onMouseDown={keepFocus}
         onClick={toggle}
       >
-        <HeadingIcon />
+        {trigger}
       </button>
       {isOpen ? (
         <div
           ref={menuRef}
           role="menu"
-          aria-label="Título"
+          aria-label={menuLabel ?? label}
           className={styles.menu}
           style={position ? { top: position.top, left: position.left } : undefined}
           onKeyDown={handleMenuKeyDown}
@@ -405,17 +530,18 @@ function HeadingMenu({ disabled, onSelect }: HeadingMenuProps) {
             if (next) setOpen(false);
           }}
         >
-          {HEADINGS.map(({ action, label }) => (
+          {items.map((item) => (
             <button
-              key={action}
+              key={item.action}
               type="button"
               role="menuitem"
               tabIndex={-1}
-              className={`${styles.menuItem} ${styles[action]}`}
+              className={item.className ? `${styles.menuItem} ${item.className}` : styles.menuItem}
               onMouseDown={keepFocus}
-              onClick={() => select(action)}
+              onClick={() => select(item.action)}
             >
-              {label}
+              {item.swatch ? <span className={styles.swatch} data-grifo={item.swatch} aria-hidden="true" /> : null}
+              {item.label}
             </button>
           ))}
         </div>

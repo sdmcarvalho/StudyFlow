@@ -179,3 +179,14 @@ export const SummarizeIcon = (p: IconProps) => (
     <path d="M13 13.5l2 2 3-4" />
   </Icon>
 );
+export const HighlighterIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m11.5 3.5 4 4-6.5 6.5H5v-4l6.5-6.5Z" />
+    <path d="M9.5 5.5l4 4" />
+  </Icon>
+);
+export const CaretDownIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m6 8 4 4 4-4" />
+  </Icon>
+);

@@ -1,6 +1,10 @@
 /* Espelha Design/tokens.json. Mantenha os dois em sincronia à mão. */
 :root {
   --color-bg: #f7f7f4;
+  /* Grifo (caneta marca-texto): fundo translúcido dos três níveis de importância. */
+  --grifo-1: rgb(255 214 0 / 0.4);
+  --grifo-2: rgb(255 140 0 / 0.4);
+  --grifo-3: rgb(255 64 110 / 0.4);
   --color-surface: #ffffff;
   --color-surface-strong: #e6e5e0;
   --color-border: #e6e5e0;

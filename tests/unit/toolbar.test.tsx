@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTENT_LIMIT_MESSAGE } from "@/features/estudo/content-schema";
 import { saveStatusText, Toolbar } from "@/features/estudo/editor/components/Toolbar";
 
@@ -28,6 +28,8 @@ const FORMAT_BUTTONS = [
   "Negrito",
   "Itálico",
   "Tachado",
+  "Grifar",
+  "Escolher cor do grifo",
   "Título",
   "Linha horizontal",
   "Lista com marcadores",
@@ -232,5 +234,53 @@ describe("Toolbar — Narrar", () => {
     const resumir = screen.getByRole("button", { name: "Resumir" });
     const narrar = screen.getByRole("button", { name: "Narrar" });
     expect(resumir.compareDocumentPosition(narrar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("Toolbar — grifo", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("Grifar aplica o nível 1 por padrão", async () => {
+    const { props } = setup();
+    const button = screen.getByRole("button", { name: "Grifar" });
+    expect(button).toHaveAttribute("title", "Grifar: Importante");
+    await userEvent.click(button);
+    expect(props.onFormat).toHaveBeenCalledWith("highlight-1");
+  });
+
+  it("o menu aplica o nível escolhido, que vira a última cor (inclusive ao remontar)", async () => {
+    const { props, unmount } = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Escolher cor do grifo" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Importante",
+      "Muito importante",
+      "Essencial",
+      "Remover grifo",
+    ]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Essencial" }));
+    expect(props.onFormat).toHaveBeenLastCalledWith("highlight-3");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Grifar" })).toHaveAttribute("title", "Grifar: Essencial");
+    unmount();
+    const again = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Grifar" }));
+    expect(again.props.onFormat).toHaveBeenLastCalledWith("highlight-3");
+  });
+
+  it("Remover grifo dispara highlight-off e não muda a última cor", async () => {
+    localStorage.setItem("studyflow:grifo-nivel", "2");
+    const { props } = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Escolher cor do grifo" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remover grifo" }));
+    expect(props.onFormat).toHaveBeenLastCalledWith("highlight-off");
+    await userEvent.click(screen.getByRole("button", { name: "Grifar" }));
+    expect(props.onFormat).toHaveBeenLastCalledWith("highlight-2");
+  });
+
+  it("valor inválido guardado volta ao nível 1", async () => {
+    localStorage.setItem("studyflow:grifo-nivel", "9");
+    const { props } = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Grifar" }));
+    expect(props.onFormat).toHaveBeenLastCalledWith("highlight-1");
   });
 });

@@ -33,6 +33,20 @@ A variável opcional `STUDYFLOW_BASE_DIR` (padrão `C:\StudyFlow`) define a past
 
 **Backup da pasta.** No modal "Editar registro", o botão **Backup** baixa `<pasta> - backup AAAA-MM-DD.zip` com tudo o que há na pasta salva do Estudo (`imagens\`, `audios\`…), menos atalhos e temporários `.tmp`. Dentro do zip os caminhos começam na pasta base (por exemplo `Sandro/AprendizaMaquina/imagens/x.png`): para copiar a pasta da VPS para o computador, extraia o zip em `C:\StudyFlow`. O zip não tem compressão (imagens e MP3 já são comprimidos), é montado arquivo por arquivo e é lido em pedaços (nenhum arquivo fica inteiro na memória) e aceita até 4 GB e 65 535 arquivos. Só o dono do Estudo baixa, e só se a pasta estiver dentro da pasta dele; uma pasta de outro sistema operacional (caminho do Linux num servidor Windows) recusa o backup.
 
+## Grifo no editor
+
+O botão **caneta** da barra do editor (depois do Tachado) grifa a seleção da célula em edição, em três níveis de importância:
+
+| Marcação | Nível | Cor |
+|---|---|---|
+| `==texto==` | Importante | amarelo |
+| `==!texto==` | Muito importante | laranja |
+| `==!!texto==` | Essencial | rosa-avermelhado |
+
+- Clicar na caneta aplica a última cor usada (guardada no navegador); a setinha ao lado abre o menu com os níveis e **Remover grifo**. Escolher outra cor com o cursor dentro de um grifo troca a cor dele.
+- O grifo aparece com fundo colorido na visualização. Não vale dentro de código nem de fórmula, não atravessa linhas, e `\==` mostra `==` sem grifar.
+- A narração e o Card ignoram as marcas (grifar uma célula já narrada não deixa o áudio desatualizado).
+
 ## Voz (ler e gravar em MP3)
 
 Na tela **Estudo**, cada registro tem o botão **Voz**. Ele abre uma tela onde você escolhe um intervalo de células do Estudo (inicial e final) e então:
