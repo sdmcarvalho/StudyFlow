@@ -24,6 +24,7 @@ import {
   ScissorsIcon,
   SplitViewIcon,
   StrikeIcon,
+  SummarizeIcon,
   TableIcon,
   TaskListIcon,
 } from "./toolbar-icons";
@@ -200,23 +201,24 @@ export function Toolbar({
           ) : null}
         </div>
         <span className={styles.separator} aria-hidden="true" />
-        <button type="button" className={styles.save} aria-label="Criar card"
+        <ToolButton
+          label="Criar card"
           title={canCreateCard ? "Criar card" : "Selecione um texto numa célula"}
-          disabled={!canCreateCard} onClick={onCard}>
-          <CardIcon /><span>Card</span>
-        </button>
+          disabled={!canCreateCard}
+          onClick={() => onCard?.()}
+        >
+          <CardIcon />
+        </ToolButton>
         {onSummarize ? (
           <>
-            <button
-              type="button"
-              className={`${styles.save} ${styles.saveWide}`}
-              aria-label="Resumir"
+            <ToolButton
+              label="Resumir"
               title={summarizing ? "Resumindo…" : canSummarize ? "Resumir a célula atual com IA" : "Selecione uma célula"}
               disabled={!canSummarize || summarizing}
               onClick={onSummarize}
             >
-              Resumir
-            </button>
+              <SummarizeIcon />
+            </ToolButton>
             {/* Região viva sempre presente: o leitor de tela anuncia o texto que entra e sai dela. */}
             <span role="status" aria-live="polite" className={styles.status}>
               {summarizing ? "Resumindo…" : ""}
@@ -224,18 +226,15 @@ export function Toolbar({
           </>
         ) : null}
         {onNarrate ? (
-          <button
-            type="button"
-            className={styles.save}
-            aria-label="Narrar"
+          <ToolButton
+            label="Narrar"
             title={narrating ? "Narrando…" : canNarrate ? "Narrar a célula atual" : (narrateHint ?? "Selecione uma célula")}
             disabled={!canNarrate || narrating}
-            aria-busy={narrating || undefined}
+            busy={narrating}
             onClick={onNarrate}
           >
             <MicIcon />
-            <span>Narrar</span>
-          </button>
+          </ToolButton>
         ) : null}
         <div className={styles.end}>
           <span role="status" aria-live="polite" data-save-status className={`${styles.status} ${statusClass}`}>
@@ -260,20 +259,24 @@ export function Toolbar({
 
 type ToolButtonProps = {
   label: string;
+  /** Dica ao passar o mouse; sem ela, vale o próprio `label`. */
+  title?: string;
   disabled?: boolean;
   pressed?: boolean;
+  busy?: boolean;
   onClick: () => void;
   children: ReactNode;
 };
 
-function ToolButton({ label, disabled, pressed, onClick, children }: ToolButtonProps) {
+function ToolButton({ label, title, disabled, pressed, busy, onClick, children }: ToolButtonProps) {
   return (
     <button
       type="button"
       className={styles.button}
-      title={label}
+      title={title ?? label}
       aria-label={label}
       aria-pressed={pressed}
+      aria-busy={busy || undefined}
       disabled={disabled}
       onMouseDown={keepFocus}
       onClick={onClick}

@@ -179,8 +179,4 @@
     padding: 0;
     justify-content: center;
   }
-  .save.saveWide {
-    width: auto;
-    padding: 0 var(--space-3);
-  }
 }

@@ -173,3 +173,9 @@ export const DownloadIcon = (p: IconProps) => (
     <path d="M4 15.5h12" />
   </Icon>
 );
+export const SummarizeIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 4.5h14M3 8h14M3 11.5h8" />
+    <path d="M13 13.5l2 2 3-4" />
+  </Icon>
+);
