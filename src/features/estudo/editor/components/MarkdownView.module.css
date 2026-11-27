@@ -264,3 +264,24 @@
 .root :global(.hljs-strong) {
   font-weight: 600;
 }
+
+/* Grifo (caneta marca-texto): fundo translúcido, texto na cor normal (claro e escuro). */
+.root mark[data-grifo] {
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.root mark[data-grifo="1"] {
+  background: rgb(255 214 0 / 0.4);
+}
+
+.root mark[data-grifo="2"] {
+  background: rgb(255 140 0 / 0.4);
+}
+
+.root mark[data-grifo="3"] {
+  background: rgb(255 64 110 / 0.4);
+}

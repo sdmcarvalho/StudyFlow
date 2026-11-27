@@ -38,6 +38,7 @@ import rehypeHighlight, { type Options as RehypeHighlightOptions } from "rehype-
 import rehypeKatex, { type Options as RehypeKatexOptions } from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import remarkGrifo from "../remark-grifo";
 import { clampWidth, MAX_WIDTH, MIN_WIDTH, parseImageAlt } from "../image-width";
 import { resolveImageSrc } from "../resolve-image-src";
 import { ImageResizer, keyResizeDelta } from "./ImageResizer";
@@ -83,7 +84,7 @@ const highlightOptions: RehypeHighlightOptions = {
 // encher o console de avisos.
 const katexOptions: RehypeKatexOptions = { trust: false, strict: "ignore" };
 
-const remarkPlugins = [remarkGfm, remarkMath];
+const remarkPlugins = [remarkGfm, remarkMath, remarkGrifo];
 const rehypePlugins: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
   [rehypeKatex, katexOptions],
   [rehypeHighlight, highlightOptions],

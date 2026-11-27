@@ -362,3 +362,37 @@ describe("MarkdownView — links", () => {
     expect(anchor).not.toHaveAttribute("target");
   });
 });
+
+describe("MarkdownView — grifo", () => {
+  const marks = (container: HTMLElement) =>
+    [...container.querySelectorAll("mark")].map((m) => [m.textContent, m.getAttribute("data-grifo")]);
+
+  it("três níveis viram <mark data-grifo>", () => {
+    const { container } = view("==a== ==!b== ==!!c==");
+    expect(marks(container)).toEqual([["a", "1"], ["b", "2"], ["c", "3"]]);
+  });
+  it("formatação dentro e fora do grifo", () => {
+    const { container } = view("==**a** e [b](https://x.y)== **==c==**");
+    const found = container.querySelectorAll("mark");
+    expect(found).toHaveLength(2);
+    expect(found[0].querySelector("strong")?.textContent).toBe("a");
+    expect(found[0].querySelector("a")?.textContent).toBe("b");
+    expect(found[1].closest("strong")).not.toBeNull();
+  });
+  it("código, escape e comparação ficam como texto", () => {
+    const { container } = view("`==a==` \\==b== x == y\n\n```\n==c==\n```");
+    expect(container.querySelector("mark")).toBeNull();
+    expect(container.textContent).toContain("==a==");
+    expect(container.textContent).toContain("==b==");
+    expect(container.textContent).toContain("x == y");
+    expect(container.textContent).toContain("==c==");
+  });
+  it("não atravessa parágrafo nem quebra de linha", () => {
+    expect(view("==a\n\nb==").container.querySelector("mark")).toBeNull();
+    expect(view("==a\nb==").container.querySelector("mark")).toBeNull();
+  });
+  it("vários grifos na mesma linha e em título, lista e tabela", () => {
+    const { container } = view("# ==T==\n\n- ==!i== e ==j==\n\n| c |\n| - |\n| ==!!x== |");
+    expect(marks(container)).toEqual([["T", "1"], ["i", "2"], ["j", "1"], ["x", "3"]]);
+  });
+});
