@@ -7,8 +7,9 @@
 // - fechamento = token com um caractere que não é espaço logo antes;
 // - da esquerda para a direita, cada abertura casa com o primeiro fechamento seguinte da linha
 //   (o miolo não pode ser vazio); o que não casar é texto comum.
-// Varredura em O(n), sem expressões regulares com retrocesso (células chegam a 200 000 caracteres).
-// O plugin de exibição (`editor/remark-grifo.ts`) segue a mesma regra.
+// - `==` dentro de código (crases), de fórmula (`$`) ou de bloco de código (cercas) não conta.
+// Tudo em O(n), sem expressões regulares com retrocesso (células chegam a 200 000 caracteres).
+// O plugin de exibição (`editor/remark-grifo.ts`) segue a mesma regra sobre a árvore do Markdown.
 import type { Edit } from "./editor/markdown-format";
 
 export type HighlightLevel = 1 | 2 | 3;
@@ -36,8 +37,91 @@ export function markerOf(level: HighlightLevel): string {
   return HIGHLIGHT_LEVELS[level - 1].marcador;
 }
 
-/** Tipo de um token de `==` na posição `i` (já sabido que é um token): abertura e/ou fechamento. */
-export function classifyToken(
+// --- Linhas e blocos de código --------------------------------------------------------------
+
+type Line = { start: number; end: number; code: boolean };
+
+/** Linha de cerca (``` ou ~~~, até 3 espaços antes) ou de `$$` sozinho: abre/fecha um bloco. */
+function isFence(text: string, start: number, end: number): boolean {
+  let i = start;
+  while (i < end && i - start < 3 && text[i] === " ") i++;
+  const ch = text[i];
+  if (ch === "`" || ch === "~") return text[i + 1] === ch && text[i + 2] === ch;
+  if (ch === "$" && text[i + 1] === "$") {
+    let j = i + 2;
+    while (j < end && /\s/.test(text[j])) j++;
+    return j === end;
+  }
+  return false;
+}
+
+/** Linhas de `text[from..to]`; `code` marca as cercas e o que está entre elas. */
+function linesOf(text: string, from = 0, to = text.length, startsInCode = false): Line[] {
+  const lines: Line[] = [];
+  let inCode = startsInCode;
+  let start = from;
+  for (;;) {
+    let end = text.indexOf("\n", start);
+    if (end === -1 || end > to) end = Math.max(to, start);
+    const fence = isFence(text, start, end);
+    lines.push({ start, end, code: inCode || fence });
+    if (fence) inCode = !inCode;
+    if (end >= to || end >= text.length) break;
+    start = end + 1;
+  }
+  return lines;
+}
+
+/** Se a linha que começa em `lineStart` está dentro de um bloco de código. */
+function codeStateAt(text: string, lineStart: number): boolean {
+  if (lineStart === 0) return false;
+  let inCode = false;
+  for (const line of linesOf(text, 0, lineStart - 1)) if (isFence(text, line.start, line.end)) inCode = !inCode;
+  return inCode;
+}
+
+// --- Tokens numa linha ----------------------------------------------------------------------
+
+/**
+ * Trechos protegidos da linha: código inline (sequências de crases de mesmo tamanho) e fórmula
+ * (`$`/`$$` sem escape). Cada sequência casa com a próxima de mesmo tamanho; O(n).
+ */
+function protectedRanges(text: string, start: number, end: number): [number, number][] {
+  const runs: { at: number; len: number; ch: string }[] = [];
+  let i = start;
+  while (i < end) {
+    const ch = text[i];
+    if ((ch === "`" || ch === "$") && text[i - 1] !== "\\") {
+      let j = i;
+      while (j < end && text[j] === ch) j++;
+      runs.push({ at: i, len: j - i, ch });
+      i = j;
+    } else i++;
+  }
+  // Próxima sequência de mesmo tipo e tamanho, de trás para a frente.
+  const next = new Array<number>(runs.length).fill(-1);
+  const seen = new Map<string, number>();
+  for (let r = runs.length - 1; r >= 0; r--) {
+    const key = runs[r].ch + runs[r].len;
+    next[r] = seen.get(key) ?? -1;
+    seen.set(key, r);
+  }
+  const ranges: [number, number][] = [];
+  let r = 0;
+  while (r < runs.length) {
+    const n = next[r];
+    if (n === -1) {
+      r++;
+      continue;
+    }
+    ranges.push([runs[r].at, runs[n].at + runs[n].len]);
+    r = n + 1;
+  }
+  return ranges;
+}
+
+/** Tipo de um token de `==` na posição `i`: abertura (com nível e início do miolo) e/ou fechamento. */
+function classifyToken(
   text: string,
   i: number,
   lineStart: number,
@@ -55,11 +139,18 @@ export function classifyToken(
   return { opener, closer };
 }
 
-/** Posições dos tokens `==` em `text[lineStart..lineEnd)`. */
+/** Posições dos tokens `==` em `text[lineStart..lineEnd)`, fora de código e fórmula. */
 function tokensOfLine(text: string, lineStart: number, lineEnd: number): number[] {
+  const guard = protectedRanges(text, lineStart, lineEnd);
+  let g = 0;
   const tokens: number[] = [];
   let i = lineStart;
   while (i < lineEnd) {
+    if (g < guard.length && i >= guard[g][0]) {
+      i = Math.max(i, guard[g][1]);
+      g++;
+      continue;
+    }
     if (text[i] !== "=") {
       i++;
       continue;
@@ -87,19 +178,11 @@ function spansOfLine(text: string, lineStart: number, lineEnd: number, out: High
 
 export function findHighlights(text: string): HighlightSpan[] {
   const out: HighlightSpan[] = [];
-  let lineStart = 0;
-  while (lineStart <= text.length) {
-    let lineEnd = text.indexOf("\n", lineStart);
-    if (lineEnd === -1) lineEnd = text.length;
-    spansOfLine(text, lineStart, lineEnd, out);
-    lineStart = lineEnd + 1;
-  }
+  for (const line of linesOf(text)) if (!line.code) spansOfLine(text, line.start, line.end, out);
   return out;
 }
 
-/** Remove só os marcadores pareados; o resto (inclusive `\==` e marcadores sem par) fica igual. */
-export function stripHighlights(text: string): string {
-  const spans = findHighlights(text);
+function stripSpans(text: string, spans: HighlightSpan[]): string {
   if (spans.length === 0) return text;
   let out = "";
   let pos = 0;
@@ -110,82 +193,124 @@ export function stripHighlights(text: string): string {
   return out + text.slice(pos);
 }
 
+/** Remove só os marcadores pareados; o resto (código, `\==`, marcadores sem par) fica igual. */
+export function stripHighlights(text: string): string {
+  return stripSpans(text, findHighlights(text));
+}
+
+// --- Edição ---------------------------------------------------------------------------------
+
 /**
- * Aplica (1–3) ou remove (0) o grifo na seleção. Seleção em várias linhas: cada linha é tratada
- * à parte (o grifo não atravessa linha).
+ * Tamanho do prefixo de bloco da linha (recuo, `#… `, `> `, `- `, `* `, `+ `, `1. `, `1) `,
+ * `[ ] `/`[x] `), que fica fora do grifo. Varredura simples, O(tamanho do prefixo).
+ */
+function blockPrefix(line: string): number {
+  let i = 0;
+  for (;;) {
+    const at = i;
+    while (line[i] === " " || line[i] === "\t") i++;
+    if (line[i] === "#") {
+      let j = i;
+      while (line[j] === "#" && j - i < 6) j++;
+      if (line[j] === " ") i = j + 1;
+    } else if (line[i] === ">") {
+      i++;
+      if (line[i] === " ") i++;
+    } else if ((line[i] === "-" || line[i] === "*" || line[i] === "+") && line[i + 1] === " ") {
+      i += 2;
+    } else if (/[0-9]/.test(line[i] ?? "")) {
+      let j = i;
+      while (/[0-9]/.test(line[j] ?? "") && j - i < 9) j++;
+      if ((line[j] === "." || line[j] === ")") && line[j + 1] === " ") i = j + 2;
+    } else if (line[i] === "[" && /[ xX]/.test(line[i + 1] ?? "") && line[i + 2] === "]" && line[i + 3] === " ") {
+      i += 4;
+    }
+    if (i === at) return i;
+  }
+}
+
+/**
+ * Aplica (1–3) ou remove (0) o grifo na seleção. Cada linha é tratada à parte (o grifo não
+ * atravessa linha); linhas de bloco de código ficam como estão. O(n) no tamanho do trecho.
  */
 export function highlightEdit(text: string, selStart: number, selEnd: number, level: HighlightLevel | 0): Edit {
   const s = Math.min(selStart, selEnd);
   const e = Math.max(selStart, selEnd);
-  if (!text.slice(s, e).includes("\n")) return editLine(text, s, e, level);
+  const first = text.lastIndexOf("\n", s - 1) + 1;
+  const nl = text.indexOf("\n", e);
+  const last = nl === -1 ? text.length : nl;
+  const lines = linesOf(text, first, last, codeStateAt(text, first));
+  const multi = lines.length > 1;
 
-  // Várias linhas: de baixo para cima, para os offsets de cima continuarem válidos.
-  const lineStarts: number[] = [];
-  let ls = text.lastIndexOf("\n", s - 1) + 1;
-  while (ls <= e) {
-    lineStarts.push(ls);
-    const nl = text.indexOf("\n", ls);
-    if (nl === -1 || nl >= e) break;
-    ls = nl + 1;
+  const parts: string[] = [];
+  let outPos = first; // posição no texto novo do início da linha atual
+  let newStart: number | null = null;
+  let newEnd: number | null = null;
+  for (let n = 0; n < lines.length; n++) {
+    const { start, end, code } = lines[n];
+    const line = text.slice(start, end);
+    const a = Math.max(s, start) - start;
+    const b = Math.min(e, end) - start;
+    const skip = code || (multi && level !== 0 && line.slice(a, b).trim() === "");
+    if (skip) {
+      parts.push(line);
+    } else {
+      const edit = editLine(line, a, b, level);
+      if (edit.text !== line || !multi) {
+        if (newStart === null) newStart = outPos + edit.selStart;
+        newEnd = outPos + edit.selEnd;
+      }
+      parts.push(edit.text);
+    }
+    outPos += parts[parts.length - 1].length + 1;
   }
-  let result = text;
-  // A seleção final vai do miolo da primeira linha editada ao da última; a ponta final é corrigida
-  // pelo que as linhas de cima (editadas depois) cresceram ou encolheram.
-  let first: number | null = null;
-  let lastEnd: number | null = null;
-  let delta = 0;
-  for (let n = lineStarts.length - 1; n >= 0; n--) {
-    const start = lineStarts[n];
-    const nl = result.indexOf("\n", start);
-    const end = nl === -1 ? result.length : nl;
-    const a = Math.max(s, start);
-    const b = n === lineStarts.length - 1 ? Math.min(e, end) : end;
-    if (level !== 0 && result.slice(a, b).trim() === "") continue;
-    const before = result.length;
-    const edit = editLine(result, a, b, level);
-    result = edit.text;
-    if (lastEnd === null) lastEnd = edit.selEnd;
-    else delta += result.length - before;
-    first = edit.selStart;
-  }
-  if (first === null || lastEnd === null) return { text, selStart: s, selEnd: e };
-  return { text: result, selStart: first, selEnd: lastEnd + delta };
+  if (newStart === null || newEnd === null) return { text, selStart: s, selEnd: e };
+  return { text: text.slice(0, first) + parts.join("\n") + text.slice(last), selStart: newStart, selEnd: newEnd };
 }
 
-function editLine(text: string, s: number, e: number, level: HighlightLevel | 0): Edit {
-  // Só a linha da seleção: várias linhas chamam esta função uma vez por linha.
-  const lineStart = text.lastIndexOf("\n", s - 1) + 1;
-  const nl = text.indexOf("\n", s);
+/** Uma linha só (sem `\n`), com a seleção em offsets da linha. */
+function editLine(line: string, s: number, e: number, level: HighlightLevel | 0): Edit {
   const spans: HighlightSpan[] = [];
-  spansOfLine(text, lineStart, nl === -1 ? text.length : nl, spans);
-  const inside = spans.find((sp) => (sp.innerStart <= s && e <= sp.innerEnd) || (sp.start <= s && e <= sp.end));
+  spansOfLine(line, 0, line.length, spans);
 
-  if (level === 0) return removeSpans(text, s, e, spans);
+  if (level === 0) return removeSpans(line, s, e, spans);
 
-  if (inside) {
-    // Troca de nível: só o marcador de abertura muda.
-    const oldLen = inside.innerStart - inside.start;
-    const marker = markerOf(level);
-    const shift = marker.length - oldLen;
-    return {
-      text: text.slice(0, inside.start) + marker + text.slice(inside.innerStart),
-      selStart: Math.max(s, inside.innerStart) + shift,
-      selEnd: Math.min(e, inside.innerEnd) + shift,
-    };
-  }
-
-  let ts = s;
-  let te = e;
-  while (ts < te && isSpace(text[ts])) ts++;
-  while (te > ts && isSpace(text[te - 1])) te--;
   const marker = markerOf(level);
+  const changeLevel = (sp: HighlightSpan): Edit => {
+    const shift = marker.length - (sp.innerStart - sp.start);
+    return {
+      text: line.slice(0, sp.start) + marker + line.slice(sp.innerStart),
+      selStart: Math.max(s, sp.innerStart) + shift,
+      selEnd: Math.min(e, sp.innerEnd) + shift,
+    };
+  };
+  const inside = spans.find((sp) => sp.start <= s && e <= sp.end);
+  if (inside) return changeLevel(inside);
+
+  const prefix = blockPrefix(line);
+  let ts = Math.max(s, prefix);
+  let te = Math.max(e, prefix);
+  while (ts < te && isSpace(line[ts])) ts++;
+  while (te > ts && isSpace(line[te - 1])) te--;
+
   if (ts === te) {
-    return { text: text.slice(0, e) + marker + CLOSE + text.slice(e), selStart: e + marker.length, selEnd: e + marker.length };
+    // Seleção vazia (ou só espaços): encostada num grifo, age sobre ele; senão, marcadores vazios.
+    const p = Math.max(e, prefix);
+    const touching = spans.find((sp) => sp.start <= p && p <= sp.end);
+    if (touching) return changeLevel(touching);
+    return { text: line.slice(0, p) + marker + CLOSE + line.slice(p), selStart: p + marker.length, selEnd: p + marker.length };
   }
-  // Grifos que já estavam dentro da seleção são absorvidos pelo novo.
-  const inner = stripHighlights(text.slice(ts, te));
+
+  // Grifos que a seleção toca (mesmo em parte) são absorvidos pelo novo: nada de marca solta.
+  for (const sp of spans) {
+    if (sp.start < te && ts < sp.end) {
+      ts = Math.min(ts, sp.start);
+      te = Math.max(te, sp.end);
+    }
+  }
+  const inner = stripHighlights(line.slice(ts, te));
   return {
-    text: text.slice(0, ts) + marker + inner + CLOSE + text.slice(te),
+    text: line.slice(0, ts) + marker + inner + CLOSE + line.slice(te),
     selStart: ts + marker.length,
     selEnd: ts + marker.length + inner.length,
   };
@@ -205,12 +330,5 @@ function removeSpans(text: string, s: number, e: number, spans: HighlightSpan[])
     }
     return out;
   };
-  let out = "";
-  let pos = 0;
-  for (const [a, b] of removed) {
-    out += text.slice(pos, a);
-    pos = b;
-  }
-  out += text.slice(pos);
-  return { text: out, selStart: map(s), selEnd: map(e) };
+  return { text: stripSpans(text, hit), selStart: map(s), selEnd: map(e) };
 }

@@ -19,4 +19,9 @@ describe("captureCardSource — grifo", () => {
     const source = await captureCardSource(null, "c1", "c1", [{ id: "c1", texto: "==!x== y" }] as never);
     expect(source).toEqual({ cellId: "c1", pergunta: "x y" });
   });
+  it("== dentro de código fica como está", async () => {
+    focusedTextarea("`x==1 && y==2`", 0, 14);
+    const source = await captureCardSource(null, "c1", "c1", [{ id: "c1", texto: "`x==1 && y==2`" }] as never);
+    expect(source.pergunta).toBe("`x==1 && y==2`");
+  });
 });

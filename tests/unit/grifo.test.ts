@@ -75,3 +75,37 @@ describe("highlightEdit", () => {
     expect(highlightEdit("a  b", 1, 3, 1)).toEqual({ text: "a  ====b", selStart: 5, selEnd: 5 });
   });
 });
+
+describe("highlightEdit — revisão final", () => {
+  it("seleção que pega parte de um grifo absorve o grifo inteiro (sem marcas soltas)", () => {
+    expect(highlightEdit("xx ==a== yy", 0, 6, 2).text).toBe("==!xx a== yy");
+    expect(highlightEdit("xx ==a== yy", 6, 11, 2).text).toBe("xx ==!a yy==");
+    expect(highlightEdit("==a== ==b==", 5, 6, 2).text).toBe("==a== ==!b==");
+  });
+  it("marcadores de bloco ficam fora do grifo", () => {
+    expect(highlightEdit("- a\n- b", 0, 7, 1).text).toBe("- ==a==\n- ==b==");
+    expect(highlightEdit("# Título", 0, 8, 2).text).toBe("# ==!Título==");
+    expect(highlightEdit("- [ ] tarefa", 0, 12, 1).text).toBe("- [ ] ==tarefa==");
+    expect(highlightEdit("> 1. citado", 0, 11, 3).text).toBe("> 1. ==!!citado==");
+  });
+  it("linhas de bloco de código não são grifadas", () => {
+    expect(highlightEdit("```\ncode\n```", 0, 12, 1).text).toBe("```\ncode\n```");
+    const t = "a\n```\nb\n```\nc";
+    expect(highlightEdit(t, 0, t.length, 1).text).toBe("==a==\n```\nb\n```\n==c==");
+  });
+  it("é linear ao grifar e remover em 66 000 linhas", () => {
+    const t = "ab\n".repeat(66_000);
+    const t0 = performance.now();
+    const on = highlightEdit(t, 0, t.length, 1);
+    highlightEdit(on.text, 0, on.text.length, 0);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+});
+
+describe("stripHighlights — código e fórmula", () => {
+  it("não mexe em == dentro de código inline, fórmula ou bloco de código", () => {
+    expect(stripHighlights("`x==1 && y==2`")).toBe("`x==1 && y==2`");
+    expect(stripHighlights("$a==b==c$")).toBe("$a==b==c$");
+    expect(stripHighlights("```\n==a==\n```\n==b==")).toBe("```\n==a==\n```\nb");
+  });
+});

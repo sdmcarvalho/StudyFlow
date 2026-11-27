@@ -396,3 +396,18 @@ describe("MarkdownView — grifo", () => {
     expect(marks(container)).toEqual([["T", "1"], ["i", "2"], ["j", "1"], ["x", "3"]]);
   });
 });
+
+describe("remarkGrifo — desempenho", () => {
+  it("é linear com milhares de grifos num parágrafo com muitos nós", async () => {
+    const { default: remarkGrifo } = await import("@/features/estudo/editor/remark-grifo");
+    const children = [];
+    for (let n = 0; n < 20_000; n++) {
+      children.push({ type: "text", value: "==a== " }, { type: "strong", children: [{ type: "text", value: "b" }] });
+    }
+    const tree = { type: "root", children: [{ type: "paragraph", children }] };
+    const t0 = performance.now();
+    remarkGrifo()(tree as never, { value: "" });
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect((tree.children[0].children as { type: string }[]).filter((c) => c.type === "grifo")).toHaveLength(20_000);
+  });
+});

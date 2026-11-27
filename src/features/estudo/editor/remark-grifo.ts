@@ -60,9 +60,10 @@ const isBreak = (p: Piece | undefined): boolean => p !== undefined && p.node.typ
 /** Primeiro par (abertura mais à esquerda + primeiro fechamento seguinte) numa lista de filhos. */
 function findPair(
   pieces: Piece[],
+  from: number,
 ): { i: number; a: number; innerA: number; level: HighlightLevel; j: number; b: number } | null {
   let open: { i: number; a: number; innerA: number; level: HighlightLevel } | null = null;
-  for (let i = 0; i < pieces.length; i++) {
+  for (let i = from; i < pieces.length; i++) {
     const { node, esc } = pieces[i];
     if (node.type === "break") {
       open = null;
@@ -86,7 +87,7 @@ function findPair(
       while (r < v.length && v[r] === "=") r++;
       const isToken = r - k === 2 && !(esc && (esc[k] || esc[k + 1]));
       if (isToken) {
-        const before = k > 0 ? v[k - 1] : i > 0 && !isBreak(pieces[i - 1]) ? "x" : undefined;
+        const before = k > 0 ? v[k - 1] : i > from && !isBreak(pieces[i - 1]) ? "x" : undefined;
         const closer = before !== undefined && !isSpace(before);
         if (open && closer && (open.i !== i || k > open.innerA)) {
           return { ...open, j: i, b: k };
@@ -116,20 +117,22 @@ function textPiece(value: string, esc: boolean[] | null, from: number, to: numbe
 }
 
 function transformChildren(children: MdNode[], source: string): MdNode[] {
-  let pieces: Piece[] = children.map((node) => ({
+  const pieces: Piece[] = children.map((node) => ({
     node,
     esc: node.type === "text" ? escapedChars(node, source) : null,
   }));
   const out: MdNode[] = [];
+  // `from` avança sobre `pieces` (sem recriar o array a cada par: linear no número de grifos).
+  let from = 0;
   for (;;) {
-    const pair = findPair(pieces);
+    const pair = findPair(pieces, from);
     if (!pair) break;
     const { i, a, innerA, level, j, b } = pair;
     const first = pieces[i];
     const last = pieces[j];
     const fv = first.node.value ?? "";
     const lv = last.node.value ?? "";
-    for (let n = 0; n < i; n++) out.push(pieces[n].node);
+    for (let n = from; n < i; n++) out.push(pieces[n].node);
     const before = textPiece(fv, first.esc, 0, a);
     if (before) out.push(before.node);
     const inner: MdNode[] = [];
@@ -149,9 +152,14 @@ function transformChildren(children: MdNode[], source: string): MdNode[] {
       data: { hName: "mark", hProperties: { "data-grifo": String(level) } },
     });
     const rest = textPiece(lv, last.esc, b + 2, lv.length);
-    pieces = [...(rest ? [rest] : []), ...pieces.slice(j + 1)];
+    if (rest) {
+      pieces[j] = rest;
+      from = j;
+    } else {
+      from = j + 1;
+    }
   }
-  for (const p of pieces) out.push(p.node);
+  for (let n = from; n < pieces.length; n++) out.push(pieces[n].node);
   return out;
 }
 
