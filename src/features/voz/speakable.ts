@@ -14,8 +14,11 @@
 // - Matemática ($...$, $$...$$) não tem tratamento especial: o texto fica como está. Se sobrar só
 //   pontuação (sem letra nem dígito), a regra geral abaixo descarta o bloco.
 // - REGRA GERAL: o Piper aborta (exit 1) numa linha sem letra nem dígito. Todo bloco e o resultado
-//   final sem nenhum \p{L}/\p{N} viram "". A saída é sempre uma linha só, sem \0 nem controles.
+//   final sem nenhum \p{L}/\p{N} viram "".
+// - Grifo (`==…==`, `==!…==`, `==!!…==`): as marcas somem e o texto é lido; a mesma célula com
+//   ou sem grifo gera a mesma fala (e o mesmo hash da narração). A saída é sempre uma linha só, sem \0 nem controles.
 import type { Cell } from "@/features/estudo/content-schema";
+import { stripHighlights } from "@/features/estudo/grifo";
 
 const CODE_SPOKEN = "trecho de código.";
 
@@ -83,6 +86,7 @@ function inline(input: string): string {
     return `${PH_OPEN}${codes.length - 1}${PH_CLOSE}`;
   });
   s = s.replace(/`+/g, ""); // crases soltas
+  s = stripHighlights(s); // grifo: só as marcas somem, o texto é lido
 
   // Imagens (inclusive de referência) somem; depois links e links de referência viram o texto.
   s = s.replace(/!\[[^[\]]*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^[\]]*\])/g, "");

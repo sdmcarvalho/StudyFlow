@@ -1,4 +1,5 @@
 import type { Cell } from "../content-schema";
+import { stripHighlights } from "../grifo";
 
 export type CardSource = {
   cellId: string | null;
@@ -22,7 +23,7 @@ export async function captureCardSource(
   if (textarea instanceof HTMLTextAreaElement) {
     const id = textarea.closest("[data-cell-id]")?.getAttribute("data-cell-id");
     if (id && cells.some((cell) => cell.id === id) && textarea.selectionEnd > textarea.selectionStart) {
-      return { cellId: id, pergunta: textarea.value.slice(textarea.selectionStart, textarea.selectionEnd) };
+      return { cellId: id, pergunta: stripHighlights(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)) };
     }
   }
   // 1. Tentar obter texto da seleção

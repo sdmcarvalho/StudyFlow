@@ -337,6 +337,8 @@ describe("toSpeakable — desempenho em células enormes", () => {
     ["tabela", "a|b\n-|-\n"],
     ["crases", "`a` `"],
     ["&#", "&#"],
+    ["==a", "==a"],
+    ["grifos", "==!a== "],
   ])("converte 200.000 caracteres de %j em tempo curto", (_n, unit) => {
     const text = _n === "espaços + x" ? " ".repeat(MAX_CELL_CHARS - 1) + "x" : big(unit);
     const t0 = performance.now();
@@ -393,5 +395,15 @@ describe("selectSpeakable", () => {
     expect(r.skipped).toEqual([4]);
     expect(selectSpeakable(cells, 0, 1).items).toEqual([{ n: 1, text: "Primeira" }]);
     expect(selectSpeakable([], 1, 3)).toEqual({ items: [], skipped: [], chars: 0 });
+  });
+});
+
+describe("toSpeakable — grifo", () => {
+  it("tira as marcas dos três níveis", () => {
+    expect(toSpeakable("Uma ==!!ideia central== e ==outra== e ==!mais==")).toBe("Uma ideia central e outra e mais");
+  });
+  it("comparação e código inline ficam como estão", () => {
+    expect(toSpeakable("se x == y")).toBe("se x == y");
+    expect(toSpeakable("`==a==`")).toBe("==a==");
   });
 });

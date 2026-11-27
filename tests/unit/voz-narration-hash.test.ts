@@ -17,3 +17,9 @@ describe("speechHash", () => {
     expect(speechHash("**Olá** mundo")).toBe(speechHash("Olá mundo"));
   });
 });
+
+describe("speechHash — grifo", () => {
+  it("grifar não muda o hash (a narração não fica desatualizada)", () => {
+    expect(speechHash("Uma ==!!ideia central== aqui")).toBe(speechHash("Uma ideia central aqui"));
+  });
+});
