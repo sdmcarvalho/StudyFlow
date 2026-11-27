@@ -411,3 +411,11 @@ describe("remarkGrifo — desempenho", () => {
     expect((tree.children[0].children as { type: string }[]).filter((c) => c.type === "grifo")).toHaveLength(20_000);
   });
 });
+
+describe("MarkdownView — singleDollarMath", () => {
+  it("com singleDollarMath={false}, $ sozinho é texto e $$ continua fórmula", () => {
+    const { container } = render(<MarkdownView texto={"R$ 10 e R$ 20 e $$y$$"} studyId={ID} singleDollarMath={false} />);
+    expect(container.querySelectorAll(".katex")).toHaveLength(1);
+    expect(container.textContent).toContain("R$ 10 e R$ 20");
+  });
+});

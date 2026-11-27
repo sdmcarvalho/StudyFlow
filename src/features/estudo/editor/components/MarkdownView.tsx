@@ -50,6 +50,8 @@ type MarkdownViewProps = {
   texto: string;
   studyId: string;
   onResizeImage?: (range: ImageRange, width: number) => void;
+  /** `false`: só `$$…$$` vira fórmula; `$` sozinho é texto (valores como R$ 10). Padrão: `true`. */
+  singleDollarMath?: boolean;
 };
 
 const DEFAULT_WIDTH = 300;
@@ -85,6 +87,11 @@ const highlightOptions: RehypeHighlightOptions = {
 const katexOptions: RehypeKatexOptions = { trust: false, strict: "ignore" };
 
 const remarkPlugins = [remarkGfm, remarkMath, remarkGrifo];
+const remarkPluginsNoSingleDollar: ComponentProps<typeof ReactMarkdown>["remarkPlugins"] = [
+  remarkGfm,
+  [remarkMath, { singleDollarTextMath: false }],
+  remarkGrifo,
+];
 const rehypePlugins: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
   [rehypeKatex, katexOptions],
   [rehypeHighlight, highlightOptions],
@@ -115,7 +122,12 @@ const ImageContext = createContext<ImageContextValue>({
  * Memorizado: digitar numa célula re-renderiza a lista, mas só a célula cujo texto mudou volta a
  * processar o Markdown (o pai precisa passar `onResizeImage` estável).
  */
-export const MarkdownView = memo(function MarkdownView({ texto, studyId, onResizeImage }: MarkdownViewProps) {
+export const MarkdownView = memo(function MarkdownView({
+  texto,
+  studyId,
+  onResizeImage,
+  singleDollarMath = true,
+}: MarkdownViewProps) {
   const [selection, setSelection] = useState<Selection>(null);
 
   const urlTransform = useCallback<UrlTransform>(
@@ -137,7 +149,7 @@ export const MarkdownView = memo(function MarkdownView({ texto, studyId, onResiz
     <div className={styles.root}>
       <ImageContext.Provider value={context}>
         <ReactMarkdown
-          remarkPlugins={remarkPlugins}
+          remarkPlugins={singleDollarMath ? remarkPlugins : remarkPluginsNoSingleDollar}
           rehypePlugins={rehypePlugins}
           urlTransform={urlTransform}
           components={components}

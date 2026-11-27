@@ -265,7 +265,7 @@ Card {currentIndex + 1} de {cards.length}
 </div>
 <div className={styles.questionCard}>
 <div className={styles.questionLabel}>Pergunta</div>
-<div className={styles.questionText}><MarkdownView texto={currentCard.card.pergunta} studyId={studyId} /></div>
+<div className={styles.questionText}><MarkdownView texto={currentCard.card.pergunta} studyId={studyId} singleDollarMath={false} /></div>
 </div>
 {!currentCard.showAnswer ? (
 <div className={styles.actions}>
@@ -278,7 +278,7 @@ Ver resposta
 <div className={styles.answerSection}>
 <div className={styles.answerCard}>
 <div className={styles.answerLabel}>Resposta</div>
-<div className={styles.answerText}><MarkdownView texto={currentCard.card.resposta} studyId={studyId} /></div>
+<div className={styles.answerText}><MarkdownView texto={currentCard.card.resposta} studyId={studyId} singleDollarMath={false} /></div>
 </div>
 </div>
 {!currentCard.evaluated ? (

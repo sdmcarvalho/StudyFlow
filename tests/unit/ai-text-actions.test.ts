@@ -154,3 +154,21 @@ describe("formatCardText", () => {
     expect(chat).not.toHaveBeenCalled();
   });
 });
+
+describe("formatCardText — revisão final", () => {
+  it("tira a cerca ```markdown em volta mesmo com bloco de código dentro", async () => {
+    chat.mockResolvedValueOnce({ text: "```markdown\nResposta **x**\n```python\nprint(1)\n```\n```", finishReason: "stop" });
+    expect(await formatCardText("x", "resposta")).toEqual({ ok: true, text: "Resposta **x**\n```python\nprint(1)\n```" });
+  });
+
+  it("recusa resposta cortada no limite de tokens", async () => {
+    chat.mockResolvedValueOnce({ text: "meio texto", finishReason: "length" });
+    expect((await formatCardText("x", "pergunta")).ok).toBe(false);
+  });
+
+  it("pede fórmulas com $$…$$ (o $ sozinho fica para R$)", async () => {
+    await formatCardText("x", "resposta");
+    expect(chat.mock.calls[0][0]).toContain("$$…$$");
+    expect(chat.mock.calls[0][1]).toContain("$$…$$");
+  });
+});

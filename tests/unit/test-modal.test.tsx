@@ -282,3 +282,13 @@ describe("TestModal — Markdown", () => {
     expect(screen.getByText("item b").tagName).toBe("LI");
   });
 });
+
+describe("TestModal — cifrão", () => {
+  it("R$ em card antigo é texto, não fórmula; $$…$$ é fórmula", async () => {
+    mockCards([{ id: "C1", pergunta: "Pergunta C1: custa R$ 10 ou R$ 20 por mês?", resposta: "Área $$x^2$$" }]);
+    const { container } = render(<TestModal studyId="S1" studyName="Estudo S1" mode="all" onClose={onClose} />);
+    await screen.findByText("Pergunta C1: custa R$ 10 ou R$ 20 por mês?");
+    await userEvent.click(screen.getByRole("button", { name: "Ver resposta" }));
+    expect(container.ownerDocument.querySelectorAll(".katex")).toHaveLength(1);
+  });
+});
