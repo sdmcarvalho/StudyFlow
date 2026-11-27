@@ -1,3 +1,5 @@
+import { highlightEdit } from "../grifo";
+
 export type FormatAction =
   | "bold"
   | "italic"
@@ -13,7 +15,11 @@ export type FormatAction =
   | "link"
   | "code"
   | "formula"
-  | "table";
+  | "table"
+  | "highlight-1"
+  | "highlight-2"
+  | "highlight-3"
+  | "highlight-off";
 
 export type Edit = { text: string; selStart: number; selEnd: number };
 
@@ -62,6 +68,14 @@ export function applyFormat(
       return codeLikeEdit(text, selStart, selEnd, "`", "código", "```");
     case "formula":
       return codeLikeEdit(text, selStart, selEnd, "$", "fórmula", "$$");
+    case "highlight-1":
+      return highlightEdit(text, selStart, selEnd, 1);
+    case "highlight-2":
+      return highlightEdit(text, selStart, selEnd, 2);
+    case "highlight-3":
+      return highlightEdit(text, selStart, selEnd, 3);
+    case "highlight-off":
+      return highlightEdit(text, selStart, selEnd, 0);
   }
 }
 

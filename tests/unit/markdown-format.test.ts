@@ -565,3 +565,12 @@ describe("cursor recolhido após ação de prefixo", () => {
     expect(selected(edit)).toBe("- a");
   });
 });
+
+describe("grifo", () => {
+  it("highlight-3 envolve com ==!!", () => {
+    expect(run("x", 0, 1, "highlight-3").text).toBe("==!!x==");
+  });
+  it("highlight-off tira o grifo", () => {
+    expect(run("==x==", 2, 3, "highlight-off").text).toBe("x");
+  });
+});
