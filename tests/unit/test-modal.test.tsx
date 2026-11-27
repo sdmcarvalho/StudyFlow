@@ -270,3 +270,15 @@ describe("TestModal", () => {
     });
   });
 });
+
+describe("TestModal — Markdown", () => {
+  it("mostra a pergunta e a resposta formatadas", async () => {
+    mockCards([{ id: "C1", pergunta: "Pergunta C1 sobre **o termo**?", resposta: "- item a\n- item b" }]);
+    render(<TestModal studyId="S1" studyName="Estudo S1" mode="all" onClose={onClose} />);
+    const strong = await screen.findByText("o termo");
+    expect(strong.tagName).toBe("STRONG");
+    await userEvent.click(screen.getByRole("button", { name: "Ver resposta" }));
+    expect(screen.getByText("item a").tagName).toBe("LI");
+    expect(screen.getByText("item b").tagName).toBe("LI");
+  });
+});

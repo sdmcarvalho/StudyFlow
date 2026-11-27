@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { MarkdownView } from "@/features/estudo/editor/components/MarkdownView";
 import { Button } from "@/components/ui/Button";
 import { checkStudyHasActiveSchedules, completeSchedule, createSchedules } from "@/features/agenda/actions";
 import { ScheduleConfirmModal } from "@/features/agenda/components/ScheduleConfirmModal";
@@ -264,7 +265,7 @@ Card {currentIndex + 1} de {cards.length}
 </div>
 <div className={styles.questionCard}>
 <div className={styles.questionLabel}>Pergunta</div>
-<p className={styles.questionText}>{currentCard.card.pergunta}</p>
+<div className={styles.questionText}><MarkdownView texto={currentCard.card.pergunta} studyId={studyId} /></div>
 </div>
 {!currentCard.showAnswer ? (
 <div className={styles.actions}>
@@ -277,7 +278,7 @@ Ver resposta
 <div className={styles.answerSection}>
 <div className={styles.answerCard}>
 <div className={styles.answerLabel}>Resposta</div>
-<p className={styles.answerText}>{currentCard.card.resposta}</p>
+<div className={styles.answerText}><MarkdownView texto={currentCard.card.resposta} studyId={studyId} /></div>
 </div>
 </div>
 {!currentCard.evaluated ? (

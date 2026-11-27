@@ -149,3 +149,9 @@
   color: var(--color-error);
   font-size: 0.875rem;
 }
+
+/* Pergunta e resposta em Markdown (MarkdownView): sem margem sobrando no fim do cartão. */
+.questionText :global(:where(p, ul, ol, pre, table, blockquote):last-child),
+.answerText :global(:where(p, ul, ol, pre, table, blockquote):last-child) {
+  margin-bottom: 0;
+}
