@@ -44,6 +44,24 @@
  margin-top: 8px;
 }
 
+/* Pergunta | Resposta lado a lado; empilham em tela estreita. */
+.columns {
+ display: grid;
+ grid-template-columns: 1fr 1fr;
+ gap: 16px;
+}
+
+@media (max-width: 767.98px) {
+ .columns {
+  grid-template-columns: 1fr;
+ }
+}
+
+.left {
+ display: flex;
+ gap: 8px;
+}
+
 .right {
  display: flex;
  gap: 8px;

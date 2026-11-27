@@ -22,6 +22,10 @@
   max-width: 640px;
 }
 
+.xl {
+  max-width: 1000px;
+}
+
 .title {
   margin: 0 0 var(--space-5);
   font-size: 18px;

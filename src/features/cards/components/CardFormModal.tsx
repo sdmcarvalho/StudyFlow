@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { generateCardAnswer, generateCardQuestion } from "@/features/ai/actions";
+import { formatCardText, generateCardAnswer, generateCardQuestion } from "@/features/ai/actions";
 import { createCard, updateCard, type CardResult } from "../actions";
 import { parseCardInput, type CardFieldErrors } from "../schema";
 import type { CardRow } from "../types";
@@ -40,6 +40,7 @@ export function CardFormModal({
   const [errors, setErrors] = useState<CardFieldErrors>({});
   const [pending, setPending] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [formatting, setFormatting] = useState(false);
   const mountedRef = useRef(true);
   const respostaRef = useRef<HTMLTextAreaElement>(null);
   const perguntaRef = useRef<HTMLTextAreaElement>(null);
@@ -133,10 +134,40 @@ export function CardFormModal({
     }
   }
 
+  /** Formata em Markdown, pela IA, o texto que já está na Pergunta e na Resposta (campo vazio é pulado). */
+  async function handleFormat() {
+    if (formatting || generating) return;
+    const fields = [
+      { campo: "pergunta" as const, sent: pergunta, apply: setPergunta },
+      { campo: "resposta" as const, sent: resposta, apply: setResposta },
+    ].filter((f) => f.sent.trim() !== "");
+    if (fields.length === 0) return;
+    setFormatting(true);
+    try {
+      const results = await Promise.all(fields.map((f) => formatCardText(f.sent, f.campo)));
+      if (!mountedRef.current) return;
+      results.forEach((result, i) => {
+        const { sent, apply } = fields[i];
+        if (!result.ok) {
+          onError(result.message);
+          return;
+        }
+        // Se o usuário mexeu no campo durante a chamada, o que ele digitou vale mais que a formatação.
+        apply((current) => (current === sent ? result.text : current));
+      });
+    } catch {
+      if (mountedRef.current) onError("Não foi possível usar a IA. Tente novamente.");
+    } finally {
+      if (mountedRef.current) setFormatting(false);
+    }
+  }
+
+  const busy = generating || formatting;
+
   if (!open) return null;
 
   return (
-    <Modal open={open} title={editingCard ? "Editar card" : "Novo card"} onClose={() => { if (!pending) onClose(); }} initialFocusRef={shouldFocusResposta ? respostaRef : perguntaRef}>
+    <Modal open={open} size="xl" title={editingCard ? "Editar card" : "Novo card"} onClose={() => { if (!pending) onClose(); }} initialFocusRef={shouldFocusResposta ? respostaRef : perguntaRef}>
       <form onSubmit={handleSubmit} noValidate className={styles.form}>
         <div className={styles.field}>
           <label htmlFor="card-tema">Tema</label>
@@ -152,6 +183,7 @@ export function CardFormModal({
           {errors.tema && <span id="card-tema-error" className={styles.error}>{errors.tema}</span>}
         </div>
 
+        <div className={styles.columns} data-columns="">
         <div className={styles.field}>
           <label htmlFor="card-pergunta">Pergunta</label>
           {!shouldFocusResposta && <small>Cole o texto com Ctrl+V</small>}
@@ -161,7 +193,7 @@ export function CardFormModal({
             value={pergunta}
             maxLength={5000}
             required
-            rows={3}
+            rows={14}
             aria-invalid={errors.pergunta ? true : undefined}
             onChange={(e) => setPergunta(e.target.value)}
           />
@@ -175,22 +207,34 @@ export function CardFormModal({
             id="card-resposta"
             value={resposta}
             maxLength={5000}
-            rows={3}
+            rows={14}
             aria-invalid={errors.resposta ? true : undefined}
             onChange={(e) => setResposta(e.target.value)}
           />
           {errors.resposta && <span className={styles.error}>{errors.resposta}</span>}
         </div>
+        </div>
 
         <div className={styles.actions}>
-          <Button variant="secondary" onClick={handleAi} type="button" disabled={generating || pending}>
-            {generating ? "Gerando…" : "IA"}
-          </Button>
+          <div className={styles.left}>
+            <Button variant="secondary" onClick={handleAi} type="button" disabled={busy || pending}>
+              {generating ? "Gerando…" : "IA"}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={handleFormat}
+              type="button"
+              title="Formatar a pergunta e a resposta em Markdown com IA"
+              disabled={busy || pending || (pergunta.trim() === "" && resposta.trim() === "")}
+            >
+              {formatting ? "Formatando…" : "Formatar"}
+            </Button>
+          </div>
           <div className={styles.right}>
             <Button variant="secondary" onClick={onClose} type="button" disabled={pending}>
               Cancelar
             </Button>
-            <Button variant="primary" type="submit" disabled={pending || generating}>
+            <Button variant="primary" type="submit" disabled={pending || busy}>
               Salvar
             </Button>
           </div>
