@@ -67,6 +67,7 @@ const actionCalls: Record<string, () => Promise<unknown>> = {
   "ai.generateCardQuestion": () => ai.generateCardQuestion("Texto"),
   "ai.generateCardAnswer": () => ai.generateCardAnswer("Pergunta?"),
   "ai.summarizeText": () => ai.summarizeText("Texto"),
+  "ai.formatCardText": () => ai.formatCardText("Texto", "pergunta"),
   "voz.saveVoiceSettings": () => voz.saveVoiceSettings(vozInput),
   "voz.clearAudios": () => voz.clearAudios(),
 };
@@ -139,7 +140,7 @@ describe("cobertura da lista de entradas", () => {
     ].sort();
     const covered = [...Object.keys(actionCalls), "agenda.listUserSchedules", "agenda.checkStudyHasActiveSchedules"].sort();
     expect(exported).toEqual(covered);
-    expect(Object.keys(actionCalls)).toHaveLength(21);
+    expect(Object.keys(actionCalls)).toHaveLength(22);
   });
 });
 
